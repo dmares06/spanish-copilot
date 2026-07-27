@@ -1,0 +1,14 @@
+# Environment
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyc
+*.pyo
+venv/
+*.egg-info/
+dist/
+build/
+.DS_Store

@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Copiloto Español — Spanish Tutor AI</title>
+<style>
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --surface-hover: #222240;
+    --accent: #6c63ff;
+    --accent-glow: rgba(108, 99, 255, 0.3);
+    --accent-soft: #8b83ff;
+    --text: #e8e8f0;
+    --text-muted: #8888aa;
+    --text-soft: #b8b8d0;
+    --green: #4ade80;
+    --green-bg: rgba(74, 222, 128, 0.12);
+    --orange: #fb923c;
+    --orange-bg: rgba(251, 146, 60, 0.12);
+    --red: #f87171;
+    --red-bg: rgba(248, 113, 113, 0.12);
+    --gold: #fbbf24;
+    --gold-bg: rgba(251, 191, 36, 0.12);
+    --border: rgba(108, 99, 255, 0.15);
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', 'Inter', 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background-image:
+      radial-gradient(ellipse at 20% 50%, rgba(108,99,255,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 50%, rgba(108,99,255,0.04) 0%, transparent 50%);
+  }
+
+  .app {
+    width: min(480px, 100%);
+    max-height: 95vh;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+  }
+
+  /* ── Stage Progress Bar ── */
+  .stage-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .stage-bar:hover {
+    border-color: rgba(108,99,255,0.3);
+  }
+
+  .stage-icon {
+    font-size: 28px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(108,99,255,0.1);
+    border-radius: 10px;
+    flex-shrink: 0;
+  }
+
+  .stage-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stage-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stage-name .level-badge {
+    font-size: 10px;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .stage-desc {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+
+  .stage-metrics {
+    display: flex;
+    gap: 12px;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 3px;
+  }
+
+  .stage-metrics span {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .stage-metrics strong {
+    color: var(--text-soft);
+    font-weight: 600;
+  }
+
+  .stage-progress-wrap {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  .stage-progress-ring {
+    width: 48px;
+    height: 48px;
+    transform: rotate(-90deg);
+  }
+
+  .stage-progress-ring .bg-circle {
+    fill: none;
+    stroke: rgba(108,99,255,0.12);
+    stroke-width: 4;
+  }
+
+  .stage-progress-ring .fg-circle {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 4;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.8s ease;
+  }
+
+  .stage-progress-pct {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-soft);
+  }
+
+  /* ── Level Up Banner ── */
+  .level-up {
+    display: none;
+    background: linear-gradient(135deg, rgba(251,191,36,0.15), rgba(108,99,255,0.15));
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    text-align: center;
+    animation: levelUpIn 0.6s ease;
+  }
+
+  .level-up.visible { display: block; }
+
+  @keyframes levelUpIn {
+    from { opacity: 0; transform: scale(0.9) translateY(-10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .level-up .big-emoji { font-size: 36px; display: block; margin-bottom: 4px; }
+  .level-up h3 { font-size: 16px; color: var(--gold); margin-bottom: 2px; }
+  .level-up p { font-size: 12px; color: var(--text-muted); }
+  .level-up .dismiss-btn {
+    margin-top: 8px;
+    font-size: 11px;
+    padding: 4px 16px;
+    border: 1px solid var(--gold);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--gold);
+    cursor: pointer;
+  }
+
+  /* ── Stage Details Panel ── */
+  .stage-details {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    position: absolute;
+    top: 60px; left: 0; right: 0;
+    z-index: 20;
+    box-shadow: var(--shadow);
+    animation: slideDown 0.2s ease;
+  }
+
+  .stage-details.visible { display: block; }
+
+  .stage-details h3 {
+    font-size: 14px;
+    margin-bottom: 12px;
+    color: var(--text);
+  }
+
+  .stage-detail-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stage-detail-item:last-child { border-bottom: none; }
+
+  .stage-detail-item .sd-icon { font-size: 20px; width: 28px; text-align: center; }
+  .stage-detail-item .sd-info { flex: 1; }
+  .stage-detail-item .sd-name { font-size: 13px; font-weight: 500; }
+  .stage-detail-item .sd-desc { font-size: 11px; color: var(--text-muted); }
+  .stage-detail-item .sd-status { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+  .stage-detail-item .sd-status.locked { background: rgba(248,113,113,0.12); color: var(--red); }
+  .stage-detail-item .sd-status.active { background: rgba(108,99,255,0.15); color: var(--accent-soft); }
+  .stage-detail-item .sd-status.done { background: var(--green-bg); color: var(--green); }
+
+  /* ── Header ── */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 0;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .header-btn {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: all 0.2s;
+  }
+
+  .header-btn:hover {
+    background: var(--surface-hover);
+    border-color: rgba(108,99,255,0.3);
+    color: var(--text);
+  }
+
+  /* ── Topic bar ── */
+  .topic-bar {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .topic-bar::-webkit-scrollbar { display: none; }
+
+  .topic-chip {
+    flex-shrink: 0;
+    font-size: 12px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .topic-chip:hover {
+    border-color: rgba(108,99,255,0.35);
+    color: var(--text-soft);
+  }
+
+  .topic-chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .topic-chip.locked {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ── Chat area ── */
+  .chat-box {
+    flex: 1;
+    min-height: 280px;
+    max-height: 48vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(108,99,255,0.3) transparent;
+  }
+
+  .chat-box::-webkit-scrollbar { width: 4px; }
+  .chat-box::-webkit-scrollbar-thumb { background: rgba(108,99,255,0.3); border-radius: 4px; }
+
+  .chat-placeholder {
+    margin: auto;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.7;
+    max-width: 280px;
+  }
+
+  .chat-placeholder strong {
+    color: var(--text-soft);
+    display: block;
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+
+  .message {
+    display: flex;
+    gap: 10px;
+    max-width: 88%;
+    animation: msgIn 0.3s ease;
+  }
+
+  @keyframes msgIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+  }
+
+  .message.assistant {
+    align-self: flex-start;
+  }
+
+  .message-avatar {
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+
+  .message.user .message-avatar {
+    background: var(--accent);
+  }
+
+  .message.assistant .message-avatar {
+    background: var(--green-bg);
+    color: var(--green);
+  }
+
+  .message-bubble {
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    line-height: 1.6;
+    position: relative;
+  }
+
+  .message.user .message-bubble {
+    background: var(--accent);
+    border-bottom-right-radius: 4px;
+    color: #fff;
+  }
+
+  .message.assistant .message-bubble {
+    background: rgba(255,255,255,0.06);
+    border-bottom-left-radius: 4px;
+    color: var(--text-soft);
+  }
+
+  .message-bubble .correction {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 12px;
+    color: var(--orange);
+    font-style: italic;
+  }
+
+  .message-bubble .new-words {
+    margin-top: 6px;
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .message-bubble .new-words span {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(108,99,255,0.15);
+    color: var(--accent-soft);
+    font-weight: 600;
+  }
+
+  /* ── Transcription interim ── */
+  .interim-bar {
+    display: none;
+    padding: 10px 14px;
+    background: rgba(108,99,255,0.08);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    color: var(--text-muted);
+    font-style: italic;
+    border: 1px solid rgba(108,99,255,0.2);
+    animation: pulse 1.5s ease infinite;
+  }
+
+  .interim-bar.visible { display: block; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.7; }
+    50% { opacity: 1; }
+  }
+
+  .recording-indicator {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--red);
+  }
+
+  .recording-indicator.visible { display: flex; }
+
+  .recording-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+    animation: recPulse 0.8s ease infinite;
+  }
+
+  @keyframes recPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.4); opacity: 0.6; }
+  }
+
+  /* ── Controls ── */
+  .controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 2px 0;
+  }
+
+  .talk-btn {
+    flex: 1;
+    height: 54px;
+    border: none;
+    border-radius: 16px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 4px 20px rgba(108,99,255,0.25);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .talk-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, transparent 50%);
+  }
+
+  .talk-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 24px rgba(108,99,255,0.35);
+  }
+
+  .talk-btn:active:not(:disabled) { transform: translateY(0); }
+  .talk-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .talk-btn.recording {
+    background: var(--red);
+    box-shadow: 0 4px 20px rgba(248,113,113,0.3);
+    animation: recBtn 1.5s ease infinite;
+  }
+
+  @keyframes recBtn {
+    0%, 100% { box-shadow: 0 4px 20px rgba(248,113,113,0.3); }
+    50% { box-shadow: 0 4px 30px rgba(248,113,113,0.5); }
+  }
+
+  .talk-btn .icon { font-size: 22px; }
+
+  .icon-btn {
+    width: 54px; height: 54px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+
+  .icon-btn:hover {
+    background: var(--surface-hover);
+    border-color: rgba(108,99,255,0.3);
+    color: var(--text);
+  }
+
+  .icon-btn.playing {
+    background: var(--green-bg);
+    border-color: var(--green);
+    color: var(--green);
+    animation: playingBtn 1s ease infinite;
+  }
+
+  @keyframes playingBtn {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0.3); }
+    50% { box-shadow: 0 0 0 8px rgba(74,222,128,0); }
+  }
+
+  /* ── Stats ── */
+  .stats {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    padding: 2px 0;
+  }
+
+  .stat {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .stat strong {
+    color: var(--text-soft);
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .stat .label { opacity: 0.7; }
+
+  /* ── Topics panel ── */
+  .topics-panel {
+    display: none;
+    position: absolute;
+    top: 50px; left: 0; right: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: 10;
+    box-shadow: var(--shadow);
+  }
+
+  .topics-panel.visible { display: block; animation: slideDown 0.2s ease; }
+
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .topic-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .topic-item:hover { background: var(--surface-hover); }
+  .topic-item .topic-name { font-weight: 500; font-size: 14px; }
+  .topic-item .topic-level {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(108,99,255,0.12);
+    color: var(--accent-soft);
+    text-transform: capitalize;
+  }
+  .topic-item .topic-stage {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(255,255,255,0.04);
+    color: var(--text-muted);
+  }
+  .topic-item .topic-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Settings overlay ── */
+  .settings-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .settings-overlay.visible { display: flex; }
+
+  .settings-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    width: min(400px, 90vw);
+    box-shadow: var(--shadow);
+    animation: slideDown 0.2s ease;
+  }
+
+  .settings-panel h2 { font-size: 18px; margin-bottom: 20px; color: var(--text); }
+
+  .setting-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .setting-item:last-child { border-bottom: none; }
+  .setting-item .setting-label { font-size: 14px; color: var(--text-soft); }
+  .setting-item .setting-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  .setting-item select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+
+  .setting-item select:focus { outline: none; border-color: var(--accent); }
+
+  .close-btn {
+    margin-top: 16px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .close-btn:hover { background: var(--accent-soft); }
+
+  @media (max-width: 500px) {
+    body { padding: 12px; }
+    .app { width: 100%; }
+    .chat-box { min-height: 220px; max-height: 42vh; padding: 12px; }
+    .talk-btn { height: 48px; font-size: 15px; }
+    .icon-btn { width: 48px; height: 48px; }
+    .stage-bar { padding: 8px 12px; }
+    .stage-progress-wrap { width: 40px; height: 40px; }
+    .stage-progress-ring { width: 40px; height: 40px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-icon">🗣️</div>
+      Copiloto Español
+    </div>
+    <div class="header-actions">
+      <span class="badge">Tim Ferriss</span>
+      <button class="header-btn" id="topicsBtn" title="Topics">📚</button>
+      <button class="header-btn" id="settingsBtn" title="Settings">⚙️</button>
+      <button class="header-btn" id="resetBtn" title="Reset conversation">🔄</button>
+    </div>
+  </div>
+
+  <!-- Level Up Banner -->
+  <div class="level-up" id="levelUp">
+    <span class="big-emoji" id="luEmoji">🎉</span>
+    <h3 id="luTitle">¡Nivel Subido!</h3>
+    <p id="luDesc">Has alcanzado una nueva etapa</p>
+    <button class="dismiss-btn" id="luDismiss">¡Sí! 🚀</button>
+  </div>
+
+  <!-- Stage Progress Bar -->
+  <div class="stage-bar" id="stageBar">
+    <div class="stage-icon" id="stageIcon">🌱</div>
+    <div class="stage-info">
+      <div class="stage-name">
+        <span id="stageName">Cimientos</span>
+        <span class="level-badge" id="stageLevel">1/5</span>
+      </div>
+      <div class="stage-desc" id="stageDesc">Greetings, introductions, basic verbs</div>
+      <div class="stage-metrics">
+        <span>💬 <strong id="smConvs">0</strong></span>
+        <span>📖 <strong id="smWords">0</strong></span>
+        <span>📚 <strong id="smTopics">0</strong></span>
+      </div>
+    </div>
+    <div class="stage-progress-wrap">
+      <svg class="stage-progress-ring" viewBox="0 0 48 48">
+        <circle class="bg-circle" cx="24" cy="24" r="20"/>
+        <circle class="fg-circle" id="progressCircle" cx="24" cy="24" r="20"
+          stroke-dasharray="125.6" stroke-dashoffset="125.6"/>
+      </svg>
+      <div class="stage-progress-pct" id="progressPct">0%</div>
+    </div>
+  </div>
+
+  <!-- Stage Details Panel -->
+  <div class="stage-details" id="stageDetails"></div>
+
+  <!-- Topics panel -->
+  <div class="topics-panel" id="topicsPanel"></div>
+
+  <!-- Topic bar -->
+  <div class="topic-bar" id="topicBar"></div>
+
+  <!-- Chat -->
+  <div class="chat-box" id="chatBox">
+    <div class="chat-placeholder" id="placeholder">
+      <strong>🎙️ ¡Habla conmigo!</strong>
+      Presiona el botón de hablar y conversa en español.<br><br>
+      Tu tutor usa la <strong>Técnica Tim Ferriss</strong>:<br>
+      1000 palabras más comunes · corrección amable · práctica desde el día uno
+    </div>
+  </div>
+
+  <!-- Interim transcription -->
+  <div class="interim-bar" id="interimBar"></div>
+
+  <div class="recording-indicator" id="recordingIndicator">
+    <span class="recording-dot"></span>
+    Grabando... di algo en español
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="talk-btn" id="talkBtn">
+      <span class="icon">🎤</span>
+      <span id="talkLabel">Hablar</span>
+    </button>
+    <button class="icon-btn" id="listenBtn" title="Escuchar última respuesta">🔊</button>
+    <button class="icon-btn" id="textBtn" title="Escribir en vez de hablar">⌨️</button>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat"><span class="label">Mensajes:</span> <strong id="msgCount">0</strong></div>
+    <div class="stat"><span class="label">Palabras:</span> <strong id="wordCount">0</strong></div>
+    <div class="stat"><span class="label">Temas:</span> <strong id="topicCount">0</strong></div>
+  </div>
+</div>
+
+<!-- Settings overlay -->
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-panel">
+    <h2>⚙️ Configuración</h2>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">🎤 Entrada de voz</div>
+        <div class="setting-desc">Idioma para reconocimiento de voz</div>
+      </div>
+      <select id="langSelect">
+        <option value="es-ES">Español (España)</option>
+        <option value="es-MX">Español (México)</option>
+        <option value="es-US">Español (EE.UU.)</option>
+        <option value="en-US">Inglés (EE.UU.)</option>
+      </select>
+    </div>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">🔊 Velocidad de voz</div>
+        <div class="setting-desc">Velocidad del TTS del navegador</div>
+      </div>
+      <select id="rateSelect">
+        <option value="0.7">Lenta (0.7x)</option>
+        <option value="0.85">Media-lenta (0.85x)</option>
+        <option value="1" selected>Normal (1x)</option>
+        <option value="1.15">Normal-rápida (1.15x)</option>
+        <option value="1.3">Rápida (1.3x)</option>
+      </select>
+    </div>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">🤖 Modelo LLM</div>
+        <div class="setting-desc">Modelo de IA para el tutor</div>
+      </div>
+      <select id="modelSelect">
+        <option value="openai/gpt-4o-mini">GPT-4o Mini (rápido)</option>
+        <option value="openai/gpt-4o">GPT-4o (preciso)</option>
+        <option value="google/gemini-2.0-flash">Gemini 2.0 Flash</option>
+        <option value="deepseek/deepseek-chat">DeepSeek Chat</option>
+      </select>
+    </div>
+    <button class="close-btn" id="settingsClose">Cerrar</button>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+const state = {
+  sessionId: 'default_' + Date.now(),
+  messages: [],
+  wordCount: 0,
+  topicCount: 0,
+  conversationCount: 0,
+  topic: null,
+  currentTopic: 'presentaciones',
+  isRecording: false,
+  isProcessing: false,
+  lastReply: '',
+  interimText: '',
+  recognitionSupported: false,
+  ttsType: 'browser',
+  transcript: '',
+  stage: null,
+  allStages: [],
+  progress: null,
+  justLeveledUp: false,
+};
+
+// ── DOM refs ───────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const chatBox = $('chatBox');
+const placeholder = $('placeholder');
+const talkBtn = $('talkBtn');
+const talkLabel = $('talkLabel');
+const listenBtn = $('listenBtn');
+const textBtn = $('textBtn');
+const interimBar = $('interimBar');
+const recordingIndicator = $('recordingIndicator');
+const msgCount = $('msgCount');
+const wordCountEl = $('wordCount');
+const topicCountEl = $('topicCount');
+const topicBar = $('topicBar');
+const topicsPanel = $('topicsPanel');
+const topicsBtn = $('topicsBtn');
+const settingsBtn = $('settingsBtn');
+const settingsOverlay = $('settingsOverlay');
+const settingsClose = $('settingsClose');
+const langSelect = $('langSelect');
+const rateSelect = $('rateSelect');
+const modelSelect = $('modelSelect');
+const resetBtn = $('resetBtn');
+
+// Stage elements
+const stageBar = $('stageBar');
+const stageIcon = $('stageIcon');
+const stageName = $('stageName');
+const stageLevel = $('stageLevel');
+const stageDesc = $('stageDesc');
+const smConvs = $('smConvs');
+const smWords = $('smWords');
+const smTopics = $('smTopics');
+const progressCircle = $('progressCircle');
+const progressPct = $('progressPct');
+const stageDetails = $('stageDetails');
+const levelUp = $('levelUp');
+const luEmoji = $('luEmoji');
+const luTitle = $('luTitle');
+const luDesc = $('luDesc');
+const luDismiss = $('luDismiss');
+
+const CIRCUMFERENCE = 125.6;
+
+// ── Speech Recognition ────────────────────────────────────────────────────────
+let recognition = null;
+let recognizerRunning = false;
+
+function initRecognition() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    state.recognitionSupported = false;
+    talkBtn.disabled = true;
+    talkLabel.textContent = 'No disponible';
+    return;
+  }
+
+  state.recognitionSupported = true;
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = langSelect.value;
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    let final = '';
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      if (result.isFinal) {
+        final += result[0].transcript + ' ';
+        state.interimText = '';
+      } else {
+        interim += result[0].transcript;
+      }
+    }
+
+    if (interim) {
+      state.interimText = interim;
+      interimBar.textContent = '🔊 ' + interim;
+      interimBar.classList.add('visible');
+    } else if (!final) {
+      interimBar.classList.remove('visible');
+    }
+
+    if (final.trim()) {
+      const text = final.trim();
+      state.transcript = text;
+      addMessage(text, 'user');
+      interimBar.classList.remove('visible');
+      sendToTutor(text);
+    }
+  };
+
+  recognition.onerror = (event) => {
+    console.error('Recognition error:', event.error);
+    if (event.error === 'no-speech') {
+      stopRecognition();
+      setTimeout(() => startRecognition(), 100);
+      return;
+    }
+    stopRecognition();
+    talkBtn.classList.remove('recording');
+    recordingIndicator.classList.remove('visible');
+    talkLabel.textContent = 'Hablar';
+    state.isRecording = false;
+  };
+
+  recognition.onend = () => {
+    recognizerRunning = false;
+    if (state.isRecording) {
+      startRecognition();
+    }
+  };
+}
+
+function startRecognition() {
+  if (!recognition || recognizerRunning) return;
+  try {
+    recognition.lang = langSelect.value;
+    recognition.start();
+    recognizerRunning = true;
+  } catch (e) {
+    console.error('Failed to start recognition:', e);
+    recognizerRunning = false;
+  }
+}
+
+function stopRecognition() {
+  if (recognition && recognizerRunning) {
+    try { recognition.stop(); } catch (e) {}
+    recognizerRunning = false;
+  }
+}
+
+// ── Speech Synthesis ──────────────────────────────────────────────────────────
+function speak(text, callback) {
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'es-ES';
+
+  // Use stage-based speed if available, else user setting
+  const stageSpeed = state.stage ? (state.stage.tts_speed || 0.8) : null;
+  utterance.rate = stageSpeed || parseFloat(rateSelect.value);
+
+  const voices = window.speechSynthesis.getVoices();
+  const spanishVoice = voices.find(v => v.lang.startsWith('es'));
+  if (spanishVoice) utterance.voice = spanishVoice;
+
+  utterance.onend = () => {
+    listenBtn.classList.remove('playing');
+    if (callback) callback();
+  };
+  utterance.onerror = () => {
+    listenBtn.classList.remove('playing');
+    if (callback) callback();
+  };
+
+  listenBtn.classList.add('playing');
+  window.speechSynthesis.speak(utterance);
+}
+
+// ── Stage System ──────────────────────────────────────────────────────────────
+async function fetchStage() {
+  try {
+    const res = await fetch(`/api/stage?session_id=${state.sessionId}`);
+    const data = await res.json();
+    state.stage = data.stage;
+    state.allStages = data.all_stages;
+    state.progress = data.progress;
+    state.conversationCount = data.conversations;
+    updateStageUI();
+  } catch (err) {
+    console.error('Failed to fetch stage:', err);
+  }
+}
+
+function updateStageUI() {
+  if (!state.stage) return;
+
+  const s = state.stage;
+  stageIcon.textContent = s.emoji;
+  stageName.textContent = s.name;
+  stageLevel.textContent = `${s.id}/5`;
+  stageDesc.textContent = s.description;
+
+  smConvs.textContent = state.conversationCount;
+  smWords.textContent = state.wordCount;
+  smTopics.textContent = state.topicCount;
+
+  // Progress ring
+  if (state.progress) {
+    const pct = Math.round(state.progress.stage_progress * 100);
+    const offset = CIRCUMFERENCE - (state.progress.stage_progress * CIRCUMFERENCE);
+    progressCircle.style.strokeDashoffset = offset;
+    progressPct.textContent = `${pct}%`;
+
+    // Build details panel
+    buildStageDetails();
+  }
+}
+
+function buildStageDetails() {
+  stageDetails.innerHTML = '<h3>🗺️ Tu Progreso</h3>';
+  state.allStages.forEach(st => {
+    const isCurrent = st.id === state.stage.id;
+    const isPast = st.id < state.stage.id;
+    const isFuture = st.id > state.stage.id;
+
+    const item = document.createElement('div');
+    item.className = 'stage-detail-item';
+
+    const statusClass = isPast ? 'done' : isCurrent ? 'active' : 'locked';
+    const statusLabel = isPast ? '✅' : isCurrent ? '◉' : '🔒';
+
+    item.innerHTML = `
+      <div class="sd-icon">${st.emoji}</div>
+      <div class="sd-info">
+        <div class="sd-name">${st.title} ${isCurrent ? '← TÚ ESTÁS AQUÍ' : ''}</div>
+        <div class="sd-desc">${st.description}</div>
+      </div>
+      <span class="sd-status ${statusClass}">${statusLabel}</span>
+    `;
+    stageDetails.appendChild(item);
+  });
+}
+
+function showLevelUp(emoji, title, desc) {
+  luEmoji.textContent = emoji;
+  luTitle.textContent = title;
+  luDesc.textContent = desc;
+  levelUp.classList.add('visible');
+  // Auto-dismiss after 5s
+  setTimeout(() => levelUp.classList.remove('visible'), 5000);
+}
+
+luDismiss.addEventListener('click', () => {
+  levelUp.classList.remove('visible');
+});
+
+// ── Chat ───────────────────────────────────────────────────────────────────────
+async function sendToTutor(text) {
+  state.isProcessing = true;
+  talkBtn.disabled = true;
+  talkLabel.textContent = 'Pensando...';
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, session_id: state.sessionId }),
+    });
+
+    const data = await res.json();
+    state.lastReply = data.reply;
+    state.conversationCount = (state.conversationCount || 0) + 1;
+
+    addMessage(data.reply, 'assistant', data.correction, data.new_words);
+
+    // Update word count
+    state.wordCount += (data.new_words?.length || 0);
+    wordCountEl.textContent = state.wordCount;
+
+    // Update stage info
+    if (data.stage) {
+      state.stage = data.stage;
+      state.stage.tts_speed = undefined; // Will be set by next fetchStage
+    }
+    if (data.progress) {
+      state.progress = data.progress;
+    }
+
+    msgCount.textContent = state.messages.length / 2;
+    updateStageUI();
+
+    // Level up?
+    if (data.stage && data.stage.just_leveled_up) {
+      const nextStage = state.allStages.find(s => s.id === data.stage.id);
+      if (nextStage) {
+        showLevelUp(nextStage.emoji, `¡${nextStage.title}!`, nextStage.description);
+      }
+    }
+
+    // Speak
+    speak(data.reply);
+
+  } catch (err) {
+    console.error('Chat error:', err);
+    addMessage('⚠️ Error de conexión. ¿Está el servidor corriendo?', 'assistant');
+  } finally {
+    state.isProcessing = false;
+    talkBtn.disabled = !state.recognitionSupported;
+    talkLabel.textContent = 'Hablar';
+  }
+}
+
+// ── UI: Messages ───────────────────────────────────────────────────────────────
+function addMessage(text, role, correction, newWords) {
+  placeholder.style.display = 'none';
+  state.messages.push({ role, text });
+  msgCount.textContent = state.messages.length / 2;
+
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+
+  const avatar = document.createElement('div');
+  avatar.className = 'message-avatar';
+  avatar.textContent = role === 'user' ? '👤' : '🤖';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'message-bubble';
+  bubble.textContent = text;
+
+  if (correction) {
+    const corr = document.createElement('div');
+    corr.className = 'correction';
+    corr.textContent = '💡 ' + correction;
+    bubble.appendChild(corr);
+  }
+
+  if (newWords && newWords.length) {
+    const words = document.createElement('div');
+    words.className = 'new-words';
+    newWords.forEach(w => {
+      const tag = document.createElement('span');
+      tag.textContent = w;
+      words.appendChild(tag);
+    });
+    bubble.appendChild(words);
+  }
+
+  div.appendChild(avatar);
+  div.appendChild(bubble);
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+// ── UI: Topics ─────────────────────────────────────────────────────────────────
+async function loadTopics() {
+  try {
+    const res = await fetch('/api/topics');
+    const topics = await res.json();
+
+    topicBar.innerHTML = '';
+    topicsPanel.innerHTML = '';
+
+    // Determine which topics are unlocked based on user's stage
+    const userStageId = state.stage?.id || 1;
+
+    topics.forEach(t => {
+      const isUnlocked = (t.stage || 1) <= userStageId;
+
+      // Chip in bar
+      const chip = document.createElement('button');
+      chip.className = 'topic-chip' + (isUnlocked ? '' : ' locked');
+      chip.textContent = t.title;
+      chip.dataset.slug = t.slug;
+      if (t.slug === state.currentTopic) chip.classList.add('active');
+      chip.addEventListener('click', () => {
+        if (isUnlocked) selectTopic(t.slug);
+      });
+      topicBar.appendChild(chip);
+
+      // Item in panel
+      const item = document.createElement('div');
+      item.className = 'topic-item';
+      item.innerHTML = `
+        <div>
+          <div class="topic-name">${t.title} ${!isUnlocked ? '🔒' : ''}</div>
+          <div class="topic-desc">${t.focus}</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <span class="topic-stage">Etapa ${t.stage}</span>
+          <span class="topic-level">${t.level}</span>
+        </div>
+      `;
+      item.addEventListener('click', () => {
+        if (isUnlocked) {
+          selectTopic(t.slug);
+          topicsPanel.classList.remove('visible');
+        }
+      });
+      topicsPanel.appendChild(item);
+    });
+  } catch (err) {
+    console.error('Failed to load topics:', err);
+  }
+}
+
+async function selectTopic(slug) {
+  state.currentTopic = slug;
+  state.topicCount = Math.max(state.topicCount, [...new Set([...document.querySelectorAll('.topic-chip.active')].map(c => c.dataset.slug))].length + 1);
+  try {
+    await fetch(`/api/topic?topic_slug=${slug}&session_id=${state.sessionId}`, { method: 'POST' });
+  } catch {}
+
+  document.querySelectorAll('.topic-chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.slug === slug);
+  });
+  topicCountEl.textContent = state.topicCount;
+}
+
+// ── Reset ──────────────────────────────────────────────────────────────────────
+async function resetConversation() {
+  try {
+    await fetch(`/api/reset?session_id=${state.sessionId}`, { method: 'POST' });
+  } catch {}
+  state.messages = [];
+  state.lastReply = '';
+  state.wordCount = 0;
+  state.topicCount = 0;
+  state.conversationCount = 0;
+  chatBox.innerHTML = `
+    <div class="chat-placeholder" id="placeholder">
+      <strong>🎙️ ¡Nueva conversación!</strong>
+      Presiona el botón de hablar para empezar de nuevo.
+    </div>
+  `;
+  msgCount.textContent = '0';
+  wordCountEl.textContent = '0';
+  topicCountEl.textContent = '0';
+  window.speechSynthesis.cancel();
+  await fetchStage();
+  await loadTopics();
+}
+
+// ── Listen ─────────────────────────────────────────────────────────────────────
+function replayLastResponse() {
+  if (state.lastReply) speak(state.lastReply);
+}
+
+// ── Text input ─────────────────────────────────────────────────────────────────
+function showTextInput() {
+  const text = prompt('Escribe tu mensaje en español:');
+  if (text && text.trim()) {
+    addMessage(text.trim(), 'user');
+    sendToTutor(text.trim());
+  }
+}
+
+// ── Event listeners ────────────────────────────────────────────────────────────
+talkBtn.addEventListener('click', async () => {
+  if (state.isProcessing) return;
+  if (!state.isRecording) {
+    state.isRecording = true;
+    talkBtn.classList.add('recording');
+    recordingIndicator.classList.add('visible');
+    talkLabel.textContent = 'Escuchando...';
+    $('interimBar').classList.remove('visible');
+    startRecognition();
+  } else {
+    state.isRecording = false;
+    talkBtn.classList.remove('recording');
+    recordingIndicator.classList.remove('visible');
+    talkLabel.textContent = 'Hablar';
+    stopRecognition();
+    interimBar.classList.remove('visible');
+  }
+});
+
+listenBtn.addEventListener('click', replayLastResponse);
+textBtn.addEventListener('click', showTextInput);
+resetBtn.addEventListener('click', resetConversation);
+
+topicsBtn.addEventListener('click', () => {
+  topicsPanel.classList.toggle('visible');
+  stageDetails.classList.remove('visible');
+});
+
+// Stage bar click → show details
+stageBar.addEventListener('click', () => {
+  stageDetails.classList.toggle('visible');
+  topicsPanel.classList.remove('visible');
+  buildStageDetails();
+});
+
+settingsBtn.addEventListener('click', () => settingsOverlay.classList.add('visible'));
+settingsClose.addEventListener('click', () => settingsOverlay.classList.remove('visible'));
+settingsOverlay.addEventListener('click', (e) => {
+  if (e.target === settingsOverlay) settingsOverlay.classList.remove('visible');
+});
+
+langSelect.addEventListener('change', () => {
+  if (state.isRecording) {
+    stopRecognition();
+    setTimeout(() => startRecognition(), 200);
+  }
+});
+
+// Close panels on outside click
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#topicsPanel') && !e.target.closest('#topicsBtn')) {
+    topicsPanel.classList.remove('visible');
+  }
+  if (!e.target.closest('#stageDetails') && !e.target.closest('#stageBar')) {
+    stageDetails.classList.remove('visible');
+  }
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ' && !e.target.matches('input, textarea, select') && !e.repeat) {
+    e.preventDefault();
+    talkBtn.click();
+  }
+  if (e.key === 'l' && !e.target.matches('input, textarea, select')) {
+    replayLastResponse();
+  }
+  if (e.key === 'r' && !e.target.matches('input, textarea, select')) {
+    resetConversation();
+  }
+});
+
+// Preload voices
+window.speechSynthesis.getVoices();
+if (window.speechSynthesis.onvoiceschanged !== undefined) {
+  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+async function init() {
+  try {
+    const res = await fetch('/api/health');
+    const data = await res.json();
+    state.ttsType = data.vibevoice ? 'vibevoice' : 'browser';
+  } catch {}
+  initRecognition();
+  await fetchStage();
+  await loadTopics();
+  msgCount.textContent = '0';
+  wordCountEl.textContent = '0';
+  topicCountEl.textContent = '0';
+}
+
+init();
+</script>
+</body>
+</html>
