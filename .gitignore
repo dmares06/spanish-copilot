@@ -1,14 +1,6 @@
-# Environment
 .env
-
-# Python cache
+venv/
 __pycache__/
 *.pyc
-*.pyo
-*.pyc
-*.pyo
-venv/
-*.egg-info/
-dist/
-build/
+.pytest_cache/
 .DS_Store

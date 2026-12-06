@@ -1,0 +1,71 @@
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import type { Country, Level, Scenario } from '@/lib/types';
+import { Body, Button, Card, H1, H2, Label, Muted } from '@/ui/kit';
+import { PhraseRow } from '@/ui/PhraseRow';
+import { color, space } from '@/ui/theme';
+
+import type { SceneSession } from './useScene';
+
+type Props = { session: SceneSession; scenario: Scenario | null; custom: string; country: Country; level: Level };
+
+/** Before the conversation: where you are, who you'll talk to, what to get done, phrases to lean on. */
+export function Briefing({ session, scenario, custom, country, level }: Props) {
+  const { start, goals, begin } = session;
+  if (!start) return null;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.emoji}>{scenario?.emoji ?? '✨'}</Text>
+        <H1>{scenario?.title ?? 'Your situation'}</H1>
+        <Muted style={styles.where}>
+          {country.flag} {country.name} · {level.name}
+        </Muted>
+        <Body>{scenario?.intro ?? custom}</Body>
+
+        <Card style={styles.card}>
+          <Label>You'll talk to</Label>
+          <Body style={styles.bold}>
+            {scenario?.avatar ?? '🙂'} {start.name}
+          </Body>
+        </Card>
+
+        {goals.length > 0 && (
+          <Card style={styles.card}>
+            <Label>Your mission</Label>
+            {goals.map((goal, i) => (
+              <Body key={goal}>
+                <Text style={styles.number}>{i + 1}. </Text>
+                {goal}
+              </Body>
+            ))}
+          </Card>
+        )}
+
+        {start.phrases.length > 0 && (
+          <View>
+            <H2 style={{ marginTop: space.md }}>Phrases you might need</H2>
+            <Muted>Tap 🔊 to hear one, ☆ to keep it.</Muted>
+            {start.phrases.map((p) => (
+              <PhraseRow key={p.text} phrase={p} locale={country.locale} rate={level.speech_rate} />
+            ))}
+          </View>
+        )}
+      </ScrollView>
+      <View style={styles.footer}>
+        <Button title="Start talking" onPress={begin} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: space.xl, gap: space.sm },
+  emoji: { fontSize: 56 },
+  where: { marginBottom: space.sm },
+  card: { marginTop: space.md, gap: space.xs },
+  bold: { fontWeight: '800' },
+  number: { fontWeight: '800', color: color.brand },
+  footer: { padding: space.lg, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.bg },
+});

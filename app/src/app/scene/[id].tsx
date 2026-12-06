@@ -1,0 +1,81 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Platform, StyleSheet, View } from 'react-native';
+
+import { useCatalog } from '@/lib/catalog';
+import { usePractice } from '@/lib/selectors';
+import type { Catalog } from '@/lib/types';
+import { Briefing } from '@/scene/Briefing';
+import { Conversation } from '@/scene/Conversation';
+import { Results } from '@/scene/Results';
+import { useScene } from '@/scene/useScene';
+import { Body, Button, IconButton, Muted, Notice, Screen } from '@/ui/kit';
+import { color, space } from '@/ui/theme';
+
+type Practice = NonNullable<ReturnType<typeof usePractice>>;
+
+export default function SceneScreen() {
+  const { catalog } = useCatalog();
+  const practice = usePractice();
+  if (!catalog || !practice) return <Screen style={styles.center}><ActivityIndicator color={color.brand} /></Screen>;
+  return <Scene catalog={catalog} practice={practice} />;
+}
+
+function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) {
+  const params = useLocalSearchParams<{ id: string; custom?: string }>();
+  const scenarioIndex = catalog.scenarios.findIndex((s) => s.id === params.id);
+  const scenario = catalog.scenarios[scenarioIndex] ?? null;
+  const custom = scenario ? '' : (params.custom ?? '').slice(0, 600);
+  const session = useScene({ scenario, custom, scenarioIndex, scenarioCount: catalog.scenarios.length, ...practice });
+  const { phase, error, load, finish, messages } = session;
+
+  const leave = () => {
+    const spoke = messages.some((m) => m.role === 'user');
+    if (phase !== 'talking' || !spoke) return router.back();
+    if (Platform.OS === 'web') return finish();
+    Alert.alert('Finish this scene?', 'You can see how you did, or keep going.', [
+      { text: 'Keep going', style: 'cancel' },
+      { text: 'See results', onPress: finish },
+    ]);
+  };
+
+  return (
+    <Screen>
+      <View style={styles.bar}>
+        <IconButton icon="✕" label="Close" onPress={leave} />
+        {phase === 'talking' && (
+          <View style={styles.who}>
+            <Body style={styles.name} numberOfLines={1}>
+              {scenario?.avatar ?? '🙂'} {session.start?.name}
+            </Body>
+            <Muted numberOfLines={1}>{scenario?.title ?? 'Your situation'}</Muted>
+          </View>
+        )}
+        {phase === 'talking' && <Button kind="ghost" title="Finish" onPress={finish} style={styles.finish} />}
+      </View>
+
+      {phase === 'loading' && (
+        <View style={styles.center}>
+          {error ? (
+            <Notice text={error} onRetry={load} />
+          ) : (
+            <>
+              <ActivityIndicator color={color.brand} />
+              <Muted style={{ marginTop: space.md }}>Setting the scene in {practice.country.name}…</Muted>
+            </>
+          )}
+        </View>
+      )}
+      {phase === 'briefing' && <Briefing session={session} scenario={scenario} custom={custom} country={practice.country} level={practice.level} />}
+      {phase === 'talking' && <Conversation session={session} language={practice.language} country={practice.country} level={practice.level} />}
+      {phase === 'results' && <Results session={session} country={practice.country} level={practice.level} />}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, minHeight: 60 },
+  who: { flex: 1 },
+  name: { fontWeight: '800' },
+  finish: { paddingHorizontal: space.sm, minHeight: 44 },
+});
