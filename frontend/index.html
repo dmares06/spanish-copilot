@@ -2,846 +2,182 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b1e">
 <title>Copiloto Español — Practice real conversations</title>
-<style>
-  :root {
-    --bg: #0f0f1a;
-    --surface: #1a1a2e;
-    --surface-2: #222240;
-    --accent: #6c63ff;
-    --accent-soft: #9d97ff;
-    --text: #ececf4;
-    --text-soft: #c0c0d8;
-    --text-muted: #8c8cab;
-    --green: #4ade80;
-    --green-bg: rgba(74, 222, 128, 0.12);
-    --gold: #fbbf24;
-    --gold-bg: rgba(251, 191, 36, 0.12);
-    --red: #f87171;
-    --border: rgba(140, 132, 255, 0.18);
-    --radius: 16px;
-    --radius-sm: 10px;
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  [hidden] { display: none !important; }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100dvh;
-    line-height: 1.5;
-  }
-
-  button, select, input, textarea { font-family: inherit; color: inherit; }
-  button { cursor: pointer; }
-  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
-    outline: 2px solid var(--accent-soft);
-    outline-offset: 2px;
-  }
-
-  .app { width: min(560px, 100%); margin: 0 auto; padding: 20px 16px; }
-
-  /* ── Home ── */
-  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
-  .brand-icon {
-    width: 40px; height: 40px; border-radius: 12px; background: var(--accent);
-    display: flex; align-items: center; justify-content: center; font-size: 22px;
-  }
-  .brand h1 { font-size: 22px; letter-spacing: -0.02em; }
-  .tagline { color: var(--text-muted); font-size: 14px; margin-bottom: 18px; }
-
-  .prefs { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-  .pref { flex: 1; min-width: 150px; }
-  .pref label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 4px; }
-  .pref select {
-    width: 100%; padding: 10px 12px; font-size: 14px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  }
-
-  .notice {
-    margin: 12px 0; padding: 10px 14px; font-size: 13px; border-radius: var(--radius-sm);
-    background: var(--gold-bg); border: 1px solid rgba(251,191,36,0.35); color: var(--gold);
-  }
-
-  .cat-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 22px 0 10px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-
-  .card {
-    display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
-    padding: 14px; background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius); transition: border-color 0.15s, transform 0.15s, background 0.15s;
-  }
-  .card:hover { border-color: var(--accent); background: var(--surface-2); transform: translateY(-1px); }
-  .card-emoji { font-size: 28px; flex-shrink: 0; }
-  .card-body { flex: 1; min-width: 0; }
-  .card-title { font-weight: 600; font-size: 15px; }
-  .card-sub { font-size: 12px; color: var(--text-muted); }
-  .card-done { color: var(--green); font-size: 16px; flex-shrink: 0; }
-
-  .custom { background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px; }
-  .custom p { font-size: 13px; color: var(--text-muted); margin-bottom: 8px; }
-  .custom textarea {
-    width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; font-size: 14px;
-    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  }
-  .btn {
-    padding: 10px 18px; border: none; border-radius: var(--radius-sm);
-    background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
-  }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text-soft); }
-  .custom .btn { margin-top: 8px; }
-
-  /* ── Scene ── */
-  #scene { display: flex; flex-direction: column; height: 100dvh; padding-top: 12px; padding-bottom: 12px; gap: 10px; }
-
-  .topbar { display: flex; align-items: center; gap: 10px; }
-  .back {
-    width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; font-size: 18px;
-    background: var(--surface); border: 1px solid var(--border);
-  }
-  .topbar-info { flex: 1; min-width: 0; }
-  .topbar-title { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .topbar-sub { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  .mission { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
-  .mission-intro { font-size: 13px; color: var(--text-soft); }
-  .goals { list-style: none; margin-top: 8px; display: grid; gap: 4px; }
-  .goal { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text-muted); }
-  .goal .box {
-    width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; border-radius: 5px;
-    border: 1.5px solid var(--text-muted); font-size: 11px; line-height: 13px; text-align: center; color: transparent;
-  }
-  .goal.done { color: var(--green); }
-  .goal.done .box { background: var(--green); border-color: var(--green); color: #0f0f1a; font-weight: 800; }
-
-  .chat {
-    flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
-    padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  }
-  .msg { max-width: 86%; animation: rise 0.25s ease; }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .msg.user { align-self: flex-end; }
-  .msg.them { align-self: flex-start; }
-  .msg-name { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
-  .bubble { padding: 10px 14px; border-radius: 14px; font-size: 15px; }
-  .msg.user .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
-  .msg.them .bubble { background: rgba(255,255,255,0.07); border-bottom-left-radius: 4px; }
-  .translation { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 13px; color: var(--text-muted); }
-  .msg-tools { display: flex; gap: 4px; margin-top: 3px; }
-  .tool {
-    background: none; border: none; font-size: 12px; color: var(--text-muted);
-    padding: 3px 7px; border-radius: 6px;
-  }
-  .tool:hover { background: rgba(255,255,255,0.07); color: var(--text); }
-  .coach {
-    margin-top: 4px; padding: 7px 10px; font-size: 12.5px; border-radius: 10px;
-    background: var(--gold-bg); color: var(--gold);
-  }
-  .sys { align-self: center; text-align: center; font-size: 12.5px; color: var(--text-muted); max-width: 90%; }
-  .sys.error { color: var(--red); }
-  .typing { align-self: flex-start; color: var(--text-muted); font-size: 13px; font-style: italic; }
-
-  .finish {
-    align-self: stretch; text-align: center; padding: 12px; border-radius: 12px;
-    background: var(--green-bg); border: 1px solid rgba(74,222,128,0.35);
-  }
-  .finish p { font-size: 14px; color: var(--green); margin-bottom: 8px; font-weight: 600; }
-
-  .review { align-self: stretch; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
-  .review h3 { font-size: 15px; margin-bottom: 6px; }
-  .review h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 12px 0 4px; }
-  .review p, .review li { font-size: 13.5px; color: var(--text-soft); }
-  .review ul { list-style: none; display: grid; gap: 6px; }
-  .review .fix b { color: var(--green); font-weight: 600; }
-  .review .fix s { color: var(--text-muted); }
-  .review .why { display: block; font-size: 12px; color: var(--text-muted); }
-  .review-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
-
-  /* ── Hints ── */
-  .hints { background: var(--surface); border: 1px solid var(--gold); border-radius: var(--radius); padding: 12px; animation: rise 0.2s ease; max-height: 42dvh; overflow-y: auto; }
-  .hints-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .tab { background: none; border: none; font-size: 13px; font-weight: 600; color: var(--text-muted); padding: 4px 10px; border-radius: 8px; }
-  .tab.active { background: var(--gold-bg); color: var(--gold); }
-  .hints-close { margin-left: auto; background: none; border: none; font-size: 18px; color: var(--text-muted); padding: 2px 8px; }
-  .hint {
-    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-    padding: 9px 10px; background: none; border: none; border-radius: 10px;
-  }
-  .hint:hover { background: rgba(255,255,255,0.06); }
-  .hint-text { flex: 1; }
-  .hint-es { font-size: 15px; font-weight: 600; }
-  .hint-en { font-size: 12.5px; color: var(--text-muted); }
-  .hint-play { font-size: 15px; color: var(--text-muted); }
-  .hints-note { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; text-align: center; }
-
-  /* ── Controls ── */
-  .interim { min-height: 20px; text-align: center; font-size: 14px; color: var(--text-soft); font-style: italic; }
-  .type-row { display: flex; gap: 8px; }
-  .type-row input {
-    flex: 1; padding: 12px 14px; font-size: 15px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  }
-  .controls { display: flex; gap: 10px; align-items: center; }
-  .talk {
-    flex: 1; height: 56px; border: none; border-radius: 16px; background: var(--accent); color: #fff;
-    font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px;
-    box-shadow: 0 4px 20px rgba(108,99,255,0.25);
-  }
-  .talk:disabled { opacity: 0.5; cursor: not-allowed; }
-  .talk.listening { background: var(--red); animation: pulse 1.4s ease infinite; }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(248,113,113,0.45); } 50% { box-shadow: 0 0 0 10px rgba(248,113,113,0); } }
-  .side {
-    height: 56px; min-width: 56px; padding: 0 12px; border-radius: 16px; font-size: 14px; font-weight: 600;
-    background: var(--surface); border: 1px solid var(--border); color: var(--text-soft);
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-  }
-  .side.hint-btn { border-color: rgba(251,191,36,0.5); color: var(--gold); }
-  .side.nudge { animation: nudge 1s ease 3; }
-  @keyframes nudge { 0%,100% { transform: none; } 50% { transform: translateY(-4px); background: var(--gold-bg); } }
-  .side.on { background: var(--surface-2); border-color: var(--accent); }
-  .footnote { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
-  .footnote input { accent-color: var(--accent); }
-
-  .mission.compact .mission-intro { display: none; }
-  .mission.compact .goals { margin-top: 0; }
-  #scene.ended .controls, #scene.ended .footnote, #scene.ended .interim, #scene.ended .type-row { display: none; }
-</style>
+<link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
 
-<!-- ───────────── Home: pick a scenario ───────────── -->
-<main class="app" id="home">
-  <div class="brand">
-    <div class="brand-icon">🗣️</div>
-    <h1>Copiloto Español</h1>
-  </div>
-  <p class="tagline">Rehearse real-life conversations out loud before you need them. Pick a situation, speak, and get help when you're stuck.</p>
-
-  <div class="prefs">
-    <div class="pref">
-      <label for="countrySel">Where are you?</label>
-      <select id="countrySel"></select>
+<!-- ───────────── Home ───────────── -->
+<main class="view" id="home">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-icon">🗣️</div>
+      <div class="brand-name">Copiloto <span>Español</span></div>
     </div>
-    <div class="pref">
-      <label for="levelSel">Your level</label>
-      <select id="levelSel"></select>
+    <div class="chips">
+      <div class="chip streak" id="streakChip" title="Day streak">🔥 <b id="streakNum">0</b></div>
+      <div class="chip xp" title="Total XP">⚡ <b id="xpNum">0</b></div>
+      <button class="chip button" id="phrasebookBtn" title="Your saved phrases">📖 <b id="phraseNum">0</b></button>
     </div>
-  </div>
+  </header>
 
-  <div class="notice" id="keyNotice" hidden>The server has no <b>OPENROUTER_API_KEY</b>, so the other person can't answer yet. Add the key to <code>.env</code> and restart.</div>
+  <section class="hero">
+    <div class="hero-rank">
+      <div class="rank-badge" id="rankBadge">🧳</div>
+      <div class="rank-info">
+        <div class="rank-greeting" id="greeting">¡Hola!</div>
+        <div class="rank-name" id="rankName">Turista</div>
+        <div class="bar"><div class="bar-fill" id="rankBar"></div></div>
+        <div class="rank-next" id="rankNext"></div>
+      </div>
+    </div>
+    <div class="hero-stats">
+      <div><b id="statScenes">0</b><span>scenes done</span></div>
+      <div><b id="statStars">0</b><span>stars</span></div>
+      <div><b id="statBest">0</b><span>best streak</span></div>
+    </div>
+  </section>
+
+  <div class="notice" id="keyNotice" hidden>The server has no <b>OPENROUTER_API_KEY</b>, so nobody can answer you yet. Add the key to <code>.env</code> and restart.</div>
   <div class="notice" id="loadError" hidden>Couldn't load scenarios. Is the server running?</div>
 
-  <div id="catalog"></div>
+  <section class="spotlight" id="spotlight" hidden>
+    <button class="daily" id="dailyCard">
+      <div class="daily-tag">☀️ Scene of the day · 2× XP</div>
+      <div class="daily-row">
+        <div class="daily-emoji" id="dailyEmoji"></div>
+        <div class="daily-text">
+          <div class="daily-title" id="dailyTitle"></div>
+          <div class="daily-sub" id="dailySub"></div>
+        </div>
+        <div class="daily-go">▶</div>
+      </div>
+    </button>
+    <div class="quick">
+      <button class="quick-btn" id="continueBtn">
+        <span class="quick-emoji">🎯</span>
+        <span><b>Next for you</b><small id="continueSub"></small></span>
+      </button>
+      <button class="quick-btn" id="randomBtn">
+        <span class="quick-emoji">🎲</span>
+        <span><b>Surprise me</b><small>A random situation</small></span>
+      </button>
+    </div>
+  </section>
 
-  <h2 class="cat-title">Your own situation</h2>
-  <div class="custom">
-    <p>Describe any situation you want to rehearse, in English or Spanish.</p>
-    <textarea id="customText" maxlength="600" placeholder="e.g. I'm renting a surfboard at the beach and want to ask about prices and lessons"></textarea>
-    <button class="btn" id="customStart">Start this scene</button>
-  </div>
+  <section class="prefs">
+    <label class="pref"><span>Where</span><select id="countrySel"></select></label>
+    <label class="pref"><span>Level</span><select id="levelSel"></select></label>
+  </section>
+
+  <section class="browse" id="browse" hidden>
+    <div class="search">
+      <span>🔎</span>
+      <input id="searchInput" type="search" placeholder="Search 200+ situations…" autocomplete="off">
+    </div>
+    <div class="filters" id="filters"></div>
+    <div id="catalog"></div>
+  </section>
+
+  <section class="custom">
+    <h2>✨ Your own situation</h2>
+    <p>Describe anything you want to rehearse, in English or Spanish.</p>
+    <textarea id="customText" maxlength="600" placeholder="e.g. I'm at a tattoo shop in Medellín and want to ask about getting a small wave on my ankle"></textarea>
+    <button class="btn primary" id="customStart">Start this scene</button>
+  </section>
 </main>
 
-<!-- ───────────── Scene: the conversation ───────────── -->
-<main class="app" id="scene" hidden>
-  <div class="topbar">
-    <button class="back" id="backBtn" title="Back to scenarios" aria-label="Back to scenarios">←</button>
-    <div class="topbar-info">
-      <div class="topbar-title" id="sceneTitle"></div>
-      <div class="topbar-sub" id="sceneSub"></div>
+<!-- ───────────── Scene ───────────── -->
+<main class="view" id="scene" hidden>
+  <!-- Briefing shown before the conversation starts -->
+  <section class="brief" id="brief">
+    <button class="icon-btn" id="briefBack" aria-label="Back">←</button>
+    <div class="brief-card">
+      <div class="brief-avatar" id="briefAvatar"></div>
+      <div class="brief-meta" id="briefMeta"></div>
+      <h1 id="briefTitle"></h1>
+      <div class="brief-who" id="briefWho"></div>
+      <p class="brief-intro" id="briefIntro"></p>
+      <div class="brief-goals" id="briefGoalsWrap">
+        <h3>Your mission</h3>
+        <ul id="briefGoals"></ul>
+      </div>
+      <button class="btn primary big" id="briefStart">Start talking 🎤</button>
+      <div class="brief-tip">Stuck? Tap 💡 any time for things you could say.</div>
     </div>
-    <button class="btn ghost" id="endBtn">End &amp; review</button>
-  </div>
+  </section>
 
-  <div class="mission" id="mission" title="Tap to show or hide the situation">
-    <div class="mission-intro" id="sceneIntro"></div>
-    <ul class="goals" id="goals"></ul>
-  </div>
+  <!-- The conversation -->
+  <section class="talk-view" id="talkView" hidden>
+    <header class="scene-top">
+      <button class="icon-btn" id="backBtn" aria-label="Leave scene">←</button>
+      <div class="who">
+        <div class="who-avatar" id="whoAvatar"></div>
+        <div class="who-text">
+          <div class="who-name" id="whoName"></div>
+          <div class="who-sub" id="whoSub"></div>
+        </div>
+      </div>
+      <button class="btn ghost small" id="endBtn">Finish</button>
+    </header>
 
-  <div class="chat" id="chat" aria-live="polite"></div>
+    <button class="tracker" id="tracker" aria-expanded="false">
+      <div class="tracker-steps" id="trackerSteps"></div>
+      <div class="tracker-next" id="trackerNext"></div>
+      <ul class="tracker-list" id="trackerList"></ul>
+    </button>
 
-  <div class="hints" id="hints" hidden>
-    <div class="hints-head">
-      <button class="tab active" id="tabSay">💡 You could say</button>
-      <button class="tab" id="tabPhrases">📖 Useful phrases</button>
-      <button class="hints-close" id="hintsClose" aria-label="Close hints">×</button>
+    <div class="chat" id="chat" aria-live="polite"></div>
+
+    <div class="hints" id="hints" hidden>
+      <div class="hints-head">
+        <button class="tab active" id="tabSay">💡 You could say</button>
+        <button class="tab" id="tabPhrases">📖 Cheat sheet</button>
+        <button class="hints-close" id="hintsClose" aria-label="Close hints">×</button>
+      </div>
+      <div id="hintList"></div>
+      <div class="hints-note">Tap to hear it, then say it yourself. ☆ saves it to your phrasebook.</div>
     </div>
-    <div id="hintList"></div>
-    <div class="hints-note">Tap a phrase to hear it, then say it yourself.</div>
-  </div>
 
-  <div class="interim" id="interim"></div>
-
-  <form class="type-row" id="typeRow" hidden>
-    <input id="typeInput" type="text" autocomplete="off" maxlength="1000" placeholder="Escribe en español…">
-    <button class="btn" type="submit">Send</button>
-  </form>
-
-  <div class="controls">
-    <button class="side hint-btn" id="hintBtn" title="Show hints (H)">💡 <span class="lbl">Hint</span></button>
-    <button class="talk" id="talkBtn"><span>🎤</span><span id="talkLabel">Tap to speak</span></button>
-    <button class="side" id="typeBtn" title="Type instead" aria-label="Type instead">⌨️</button>
-  </div>
-
-  <label class="footnote"><input type="checkbox" id="handsFree"> Hands-free: listen again automatically after they answer</label>
+    <div class="dock" id="dock">
+      <div class="interim" id="interim"></div>
+      <form class="type-row" id="typeRow" hidden>
+        <input id="typeInput" type="text" autocomplete="off" maxlength="1000" placeholder="Escribe en español…">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+      <div class="controls">
+        <button class="side hint-btn" id="hintBtn" title="Hints (H)"><span>💡</span><small>Hint</small></button>
+        <button class="mic" id="talkBtn" aria-label="Speak">
+          <span class="mic-ring"></span><span class="mic-ring r2"></span>
+          <span class="mic-icon">🎤</span>
+        </button>
+        <button class="side" id="typeBtn" title="Type instead"><span>⌨️</span><small>Type</small></button>
+      </div>
+      <div class="mic-label" id="talkLabel">Tap to speak</div>
+      <div class="toggles">
+        <label><input type="checkbox" id="handsFree"> Hands-free</label>
+        <label><input type="checkbox" id="soundOn"> Sounds</label>
+      </div>
+    </div>
+  </section>
 </main>
 
-<script>
-// ── Helpers ───────────────────────────────────────────────────────────────────
-const $ = id => document.getElementById(id);
-const el = (tag, cls, text) => {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
-const store = {
-  get(key, fallback) { try { return JSON.parse(localStorage.getItem('copiloto.' + key)) ?? fallback; } catch { return fallback; } },
-  set(key, value) { try { localStorage.setItem('copiloto.' + key, JSON.stringify(value)); } catch {} },
-};
+<!-- ───────────── Phrasebook ───────────── -->
+<div class="sheet-wrap" id="phrasebook" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>📖 Your phrasebook</h2>
+      <button class="icon-btn" id="phrasebookClose" aria-label="Close">×</button>
+    </div>
+    <div id="phrasebookList"></div>
+  </div>
+</div>
 
-async function api(path, body) {
-  const res = await fetch(path, body ? {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  } : undefined);
-  let data = null;
-  try { data = await res.json(); } catch {}
-  if (!res.ok) throw new Error(typeof data?.detail === 'string' ? data.detail : `Server error (${res.status})`);
-  return data;
-}
+<div class="toasts" id="toasts"></div>
+<canvas id="confetti"></canvas>
 
-// ── State ─────────────────────────────────────────────────────────────────────
-const catalog = { categories: [], scenarios: [], countries: [], levels: [], survival: [] };
-const prefs = {
-  country: store.get('country', 'cr'),
-  level: store.get('level', 'beginner'),
-  handsFree: store.get('handsFree', false),
-};
-let completed = store.get('completed', []);
-let scene = null;   // { scenario, custom, history, goalsDone, hints, busy, ended, name }
-
-const countryOf = () => catalog.countries.find(c => c.id === prefs.country) || catalog.countries[0];
-const levelOf = () => catalog.levels.find(l => l.id === prefs.level) || catalog.levels[0];
-
-// ── Home ──────────────────────────────────────────────────────────────────────
-function renderHome() {
-  const root = $('catalog');
-  root.replaceChildren();
-  for (const cat of catalog.categories) {
-    const items = catalog.scenarios.filter(s => s.category === cat.id);
-    if (!items.length) continue;
-    root.append(el('h2', 'cat-title', cat.name));
-    const grid = el('div', 'cards');
-    for (const s of items) {
-      const card = el('button', 'card');
-      card.dataset.scenario = s.id;
-      const body = el('div', 'card-body');
-      body.append(el('div', 'card-title', s.title), el('div', 'card-sub', 'Talk to ' + s.character.split(',')[0]));
-      card.append(el('div', 'card-emoji', s.emoji), body);
-      if (completed.includes(s.id)) {
-        const done = el('div', 'card-done', '✓');
-        done.title = 'Completed';
-        card.append(done);
-      }
-      card.addEventListener('click', () => startScene(s));
-      grid.append(card);
-    }
-    root.append(grid);
-  }
-}
-
-function fillSelect(select, items, current, label) {
-  select.replaceChildren();
-  for (const item of items) {
-    const opt = el('option', null, label(item));
-    opt.value = item.id;
-    opt.selected = item.id === current;
-    select.append(opt);
-  }
-}
-
-function showView(name) {
-  $('home').hidden = name !== 'home';
-  $('scene').hidden = name !== 'scene';
-  window.scrollTo(0, 0);
-}
-
-// ── Voice out (text-to-speech) ────────────────────────────────────────────────
-const synth = window.speechSynthesis;
-let voices = [];
-function loadVoices() { voices = synth ? synth.getVoices() : []; }
-if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
-
-function pickVoice(lang) {
-  const spanish = voices.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith('es'));
-  const by = code => spanish.find(v => v.lang.replace('_', '-').toLowerCase() === code.toLowerCase());
-  // Exact country first; otherwise a Latin American voice for Latin America, a Spain voice for Spain.
-  return by(lang) || (lang === 'es-ES' ? by('es-ES') : by('es-MX') || by('es-US') || by('es-419')) || spanish[0] || null;
-}
-
-let speakSeq = 0;
-function speak(text, { slow = false, onDone } = {}) {
-  if (!synth) { onDone?.(); return; }
-  synth.cancel();
-  const lang = countryOf().lang;
-  const u = new SpeechSynthesisUtterance(text);
-  const voice = pickVoice(lang);
-  if (voice) u.voice = voice;
-  u.lang = voice ? voice.lang : lang;
-  u.rate = slow ? 0.6 : levelOf().tts_rate;
-  // Only the most recent utterance may trigger its callback (a cancelled one must not).
-  const seq = ++speakSeq;
-  let finished = false;
-  const done = () => { if (!finished) { finished = true; if (seq === speakSeq) onDone?.(); } };
-  u.onend = done;
-  u.onerror = done;
-  synth.speak(u);
-}
-
-// ── Voice in (speech recognition) ─────────────────────────────────────────────
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const SILENCE_MS = 2200;   // learners pause mid-sentence; wait this long before sending
-let rec = null;
-let heard = '';
-let silenceTimer = null;
-
-function startListening() {
-  if (!SpeechRecognition || !scene || scene.busy || scene.ended || rec) return;
-  synth?.cancel();
-  heard = '';
-  rec = new SpeechRecognition();
-  rec.lang = countryOf().lang;
-  rec.continuous = true;
-  rec.interimResults = true;
-
-  rec.onresult = (event) => {
-    let finals = '', interim = '';
-    for (const result of event.results) {
-      if (result.isFinal) finals += result[0].transcript + ' ';
-      else interim += result[0].transcript;
-    }
-    heard = (finals + interim).trim();
-    $('interim').textContent = heard;
-    clearTimeout(silenceTimer);
-    if (heard) silenceTimer = setTimeout(stopListening, SILENCE_MS);
-  };
-
-  rec.onerror = (event) => {
-    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-      addSystem('Microphone access is blocked. Allow it in your browser, or type instead.', true);
-      showTyping(true);
-    } else if (event.error === 'no-speech') {
-      nudgeHint();
-    }
-  };
-
-  rec.onend = () => {
-    clearTimeout(silenceTimer);
-    rec = null;
-    const text = heard.trim();
-    heard = '';
-    $('interim').textContent = '';
-    setTalkUI();
-    if (text && scene && !scene.ended) sendTurn(text);
-  };
-
-  try { rec.start(); } catch { rec = null; }
-  setTalkUI();
-}
-
-function stopListening() {
-  clearTimeout(silenceTimer);
-  if (rec) { try { rec.stop(); } catch {} }
-}
-
-function abortListening() {
-  heard = '';
-  clearTimeout(silenceTimer);
-  if (rec) { try { rec.abort(); } catch {} }
-}
-
-function setTalkUI() {
-  const btn = $('talkBtn');
-  const listening = !!rec;
-  btn.classList.toggle('listening', listening);
-  btn.disabled = !SpeechRecognition || !scene || scene.ended || (scene.busy && !listening);
-  $('talkLabel').textContent = !SpeechRecognition ? 'Voice not supported here'
-    : listening ? 'Listening… tap to send'
-    : scene?.busy ? 'Thinking…'
-    : 'Tap to speak';
-}
-
-// ── Scene ─────────────────────────────────────────────────────────────────────
-function startScene(scenario, customText = '') {
-  const country = countryOf();
-  scene = {
-    scenario,
-    custom: customText,
-    history: [],
-    goalsDone: [],
-    hints: scenario.starter_hints || catalog.survival.slice(0, 3),
-    phrases: scenario.phrases || catalog.survival,
-    name: scenario.character ? scenario.character.split(',')[0] : 'Local',
-    busy: false,
-    ended: false,
-    finishShown: false,
-  };
-
-  $('sceneTitle').textContent = `${scenario.emoji} ${scenario.title}`;
-  $('sceneSub').textContent = scenario.character
-    ? `${scenario.character} · ${country.flag} ${country.name} · ${levelOf().name}`
-    : `${country.flag} ${country.name} · ${levelOf().name}`;
-  $('sceneIntro').textContent = scenario.intro || customText;
-  $('chat').replaceChildren();
-  $('interim').textContent = '';
-  $('scene').classList.remove('ended');
-  $('mission').classList.remove('compact');
-  $('endBtn').hidden = false;
-  renderGoals();
-  closeHints();
-  showTyping(!SpeechRecognition);
-  showView('scene');
-  setTalkUI();
-
-  if (!SpeechRecognition) {
-    addSystem('Speaking needs Chrome, Edge or Safari. In this browser you can type your replies.');
-  }
-
-  if (scenario.opening) {
-    addThem(scenario.opening.es, scenario.opening.en);
-    speak(scenario.opening.es, { onDone: afterTheySpeak });
-  } else {
-    requestTurn('');   // custom scene: the AI opens
-  }
-}
-
-function leaveScene() {
-  abortListening();
-  synth?.cancel();
-  scene = null;
-  renderHome();
-  showView('home');
-}
-
-function renderGoals() {
-  const list = $('goals');
-  list.replaceChildren();
-  scene.scenario.goals.forEach((goal, i) => {
-    const done = scene.goalsDone.includes(i + 1);
-    const li = el('li', 'goal' + (done ? ' done' : ''));
-    li.append(el('span', 'box', '✓'), el('span', null, goal));
-    list.append(li);
-  });
-  list.hidden = !scene.scenario.goals.length;
-}
-
-function scrollChat() { const chat = $('chat'); chat.scrollTop = chat.scrollHeight; }
-
-function addUser(text) {
-  const msg = el('div', 'msg user');
-  msg.append(el('div', 'bubble', text));
-  $('chat').append(msg);
-  scrollChat();
-  return msg;
-}
-
-function addThem(text, translation) {
-  const msg = el('div', 'msg them');
-  const bubble = el('div', 'bubble', text);
-  msg.append(el('div', 'msg-name', scene.name), bubble);
-
-  const tools = el('div', 'msg-tools');
-  const replay = el('button', 'tool', '🔊 Replay');
-  replay.addEventListener('click', () => { abortListening(); speak(text); });
-  const slow = el('button', 'tool', '🐢 Slow');
-  slow.addEventListener('click', () => { abortListening(); speak(text, { slow: true }); });
-  tools.append(replay, slow);
-
-  if (translation) {
-    const tr = el('div', 'translation', translation);
-    tr.hidden = true;
-    bubble.append(tr);
-    const toggle = el('button', 'tool', '🌐 English');
-    toggle.addEventListener('click', () => { tr.hidden = !tr.hidden; scrollChat(); });
-    tools.append(toggle);
-  }
-  msg.append(tools);
-  $('chat').append(msg);
-  scrollChat();
-}
-
-function addSystem(text, isError = false) {
-  $('chat').append(el('div', 'sys' + (isError ? ' error' : ''), text));
-  scrollChat();
-}
-
-function sceneRequest() {
-  return {
-    scenario_id: scene.scenario.id,
-    custom: scene.custom,
-    country: prefs.country,
-    level: prefs.level,
-    history: scene.history,
-  };
-}
-
-function sendTurn(text) {
-  if (!scene || scene.busy || scene.ended) return;
-  closeHints();
-  // Once the conversation is going, keep only the checklist visible to leave room for the chat.
-  if (scene.scenario.goals.length) $('mission').classList.add('compact');
-  const bubble = addUser(text);
-  requestTurn(text, bubble);
-}
-
-async function requestTurn(text, userBubble) {
-  const current = scene;
-  current.busy = true;
-  setTalkUI();
-  const typing = el('div', 'typing', `${current.name} is answering…`);
-  $('chat').append(typing);
-  scrollChat();
-
-  try {
-    const data = await api('/api/chat', { ...sceneRequest(), text, goals_done: current.goalsDone });
-    if (scene !== current) return;   // user left the scene meanwhile
-
-    if (text) current.history.push({ role: 'user', content: text });
-    current.history.push({ role: 'assistant', content: data.reply });
-    current.goalsDone = data.goals_done;
-    current.hints = data.hints;
-
-    if (data.correction && userBubble) userBubble.append(el('div', 'coach', '✏️ ' + data.correction));
-    typing.remove();
-    addThem(data.reply, data.translation);
-    renderGoals();
-
-    const goals = current.scenario.goals.length;
-    const allDone = goals > 0 && current.goalsDone.length >= goals;
-    if (allDone) markCompleted(current.scenario.id);
-    if ((allDone || data.done) && !current.finishShown) showFinish(allDone);
-
-    current.busy = false;
-    setTalkUI();
-    speak(data.reply, { onDone: afterTheySpeak });
-  } catch (err) {
-    if (scene !== current) return;
-    typing.remove();
-    userBubble?.remove();
-    addSystem(`${err.message} ${text ? 'Your last message was not sent — try again.' : ''}`, true);
-    current.busy = false;
-    setTalkUI();
-  }
-}
-
-function afterTheySpeak() {
-  if (scene && prefs.handsFree && !scene.busy && !scene.ended && !scene.finishShown && $('hints').hidden) {
-    startListening();
-  }
-}
-
-function markCompleted(id) {
-  if (id !== 'custom' && !completed.includes(id)) {
-    completed.push(id);
-    store.set('completed', completed);
-  }
-}
-
-function showFinish(allDone) {
-  scene.finishShown = true;
-  const box = el('div', 'finish');
-  box.append(el('p', null, allDone ? '🎉 You did everything you came to do!' : 'The conversation has wrapped up.'));
-  const btn = el('button', 'btn', 'See how you did');
-  btn.addEventListener('click', endScene);
-  box.append(btn);
-  $('chat').append(box);
-  scrollChat();
-}
-
-async function endScene() {
-  if (!scene || scene.ended) return;
-  const current = scene;
-  abortListening();
-  synth?.cancel();
-  closeHints();
-
-  if (!current.history.some(t => t.role === 'user')) { leaveScene(); return; }
-
-  $('chat').querySelector('.finish')?.remove();
-
-  current.ended = true;
-  $('endBtn').hidden = true;
-  $('scene').classList.add('ended');
-  $('mission').classList.add('compact');
-  setTalkUI();
-  const loading = el('div', 'typing', 'Reviewing your conversation…');
-  $('chat').append(loading);
-  scrollChat();
-
-  let data = null, error = null;
-  try { data = await api('/api/feedback', sceneRequest()); } catch (err) { error = err; }
-  if (scene !== current) return;
-  loading.remove();
-  renderReview(data, error);
-}
-
-function renderReview(data, error) {
-  const box = el('div', 'review');
-  const goals = scene.scenario.goals.length;
-  box.append(el('h3', null, goals ? `Review — ${scene.goalsDone.length} of ${goals} goals done` : 'Review'));
-
-  if (error) {
-    box.append(el('p', null, `Couldn't get feedback: ${error.message}`));
-  } else {
-    if (data.summary) box.append(el('p', null, data.summary));
-    if (data.went_well.length) {
-      box.append(el('h4', null, 'What went well'));
-      const ul = el('ul');
-      data.went_well.forEach(item => ul.append(el('li', null, '✓ ' + item)));
-      box.append(ul);
-    }
-    if (data.improve.length) {
-      box.append(el('h4', null, 'Say it better next time'));
-      const ul = el('ul');
-      for (const fix of data.improve) {
-        const li = el('li', 'fix');
-        if (fix.said) li.append(el('s', null, fix.said), ' → ');
-        li.append(el('b', null, fix.better));
-        if (fix.why) li.append(el('span', 'why', fix.why));
-        ul.append(li);
-      }
-      box.append(ul);
-    }
-    if (data.phrases.length) {
-      box.append(el('h4', null, 'Worth memorizing'));
-      data.phrases.forEach(p => box.append(phraseRow(p)));
-    }
-  }
-
-  const actions = el('div', 'review-actions');
-  const again = el('button', 'btn', 'Try again');
-  const { scenario, custom } = scene;
-  again.addEventListener('click', () => startScene(scenario, custom));
-  const more = el('button', 'btn ghost', 'Pick another scenario');
-  more.addEventListener('click', leaveScene);
-  actions.append(again, more);
-  box.append(actions);
-  $('chat').append(box);
-  box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-
-// ── Hints ─────────────────────────────────────────────────────────────────────
-let hintTab = 'say';
-
-function phraseRow(phrase) {
-  const row = el('button', 'hint');
-  row.type = 'button';
-  const text = el('div', 'hint-text');
-  text.append(el('div', 'hint-es', phrase.es), el('div', 'hint-en', phrase.en));
-  row.append(text, el('span', 'hint-play', '🔊'));
-  row.addEventListener('click', () => { abortListening(); speak(phrase.es, { slow: prefs.level === 'beginner' }); });
-  return row;
-}
-
-function renderHints() {
-  $('tabSay').classList.toggle('active', hintTab === 'say');
-  $('tabPhrases').classList.toggle('active', hintTab === 'phrases');
-  const list = $('hintList');
-  list.replaceChildren();
-  (hintTab === 'say' ? scene.hints : scene.phrases).forEach(p => list.append(phraseRow(p)));
-}
-
-function openHints(tab = 'say') {
-  if (!scene || scene.ended) return;
-  abortListening();
-  hintTab = tab;
-  renderHints();
-  $('hints').hidden = false;
-  $('hintBtn').classList.add('on');
-  $('hintBtn').classList.remove('nudge');
-}
-
-function closeHints() {
-  $('hints').hidden = true;
-  $('hintBtn').classList.remove('on');
-}
-
-function nudgeHint() {
-  const btn = $('hintBtn');
-  btn.classList.remove('nudge');
-  void btn.offsetWidth;   // restart the animation
-  btn.classList.add('nudge');
-}
-
-function showTyping(show) {
-  $('typeRow').hidden = !show;
-  $('typeBtn').classList.toggle('on', show);
-  if (show && SpeechRecognition) $('typeInput').focus();
-}
-
-// ── Events ────────────────────────────────────────────────────────────────────
-$('countrySel').addEventListener('change', e => { prefs.country = e.target.value; store.set('country', prefs.country); });
-$('levelSel').addEventListener('change', e => { prefs.level = e.target.value; store.set('level', prefs.level); });
-$('handsFree').addEventListener('change', e => { prefs.handsFree = e.target.checked; store.set('handsFree', prefs.handsFree); });
-
-$('customStart').addEventListener('click', () => {
-  const text = $('customText').value.trim();
-  if (!text) { $('customText').focus(); return; }
-  startScene({ id: 'custom', emoji: '✨', title: 'Your own scenario', goals: [], intro: text }, text);
-});
-
-$('backBtn').addEventListener('click', leaveScene);
-$('mission').addEventListener('click', () => { if (scene?.scenario.goals.length) $('mission').classList.toggle('compact'); });
-$('endBtn').addEventListener('click', endScene);
-$('talkBtn').addEventListener('click', () => { rec ? stopListening() : startListening(); });
-$('hintBtn').addEventListener('click', () => { $('hints').hidden ? openHints() : closeHints(); });
-$('hintsClose').addEventListener('click', closeHints);
-$('tabSay').addEventListener('click', () => { hintTab = 'say'; renderHints(); });
-$('tabPhrases').addEventListener('click', () => { hintTab = 'phrases'; renderHints(); });
-$('typeBtn').addEventListener('click', () => showTyping($('typeRow').hidden));
-
-$('typeRow').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const input = $('typeInput');
-  const text = input.value.trim();
-  if (!text || !scene || scene.busy || scene.ended) return;
-  input.value = '';
-  abortListening();
-  synth?.cancel();
-  sendTurn(text);
-});
-
-document.addEventListener('keydown', (e) => {
-  if ($('scene').hidden || e.target.matches('input, textarea, select, button') || e.repeat) return;
-  if (e.key === ' ') { e.preventDefault(); $('talkBtn').click(); }
-  if (e.key === 'h' || e.key === 'H') $('hintBtn').click();
-});
-
-// ── Init ──────────────────────────────────────────────────────────────────────
-async function init() {
-  $('handsFree').checked = prefs.handsFree;
-  try {
-    const data = await api('/api/scenarios');
-    Object.assign(catalog, {
-      categories: data.categories, scenarios: data.scenarios,
-      countries: data.countries, levels: data.levels, survival: data.survival_phrases,
-    });
-    $('keyNotice').hidden = data.llm_configured;
-  } catch {
-    $('loadError').hidden = false;
-    return;
-  }
-  fillSelect($('countrySel'), catalog.countries, prefs.country, c => `${c.flag} ${c.name}`);
-  fillSelect($('levelSel'), catalog.levels, prefs.level, l => l.name);
-  renderHome();
-}
-
-init();
-</script>
+<script src="/static/app.js"></script>
 </body>
 </html>

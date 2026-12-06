@@ -7,24 +7,29 @@ hints pop up on screen whenever you're stuck.
 ## How it works
 
 1. **Pick where you are and your level** — Costa Rica, Mexico, Colombia, Spain or Argentina; beginner to advanced. The character uses that country's vocabulary, manners and currency.
-2. **Pick a scenario** — each one sets the scene and gives you a short checklist of things to get done.
-3. **Talk** — tap the mic and speak. The character answers out loud, in character, in Spanish.
-4. **Get help when you need it**
+2. **Pick a situation** — 240+ scenes in 12 categories. Search, filter by category, play the scene of the day, or hit *Surprise me*. You can also describe your own.
+3. **Read the briefing** — who you're talking to, what's happening, and your mission checklist.
+4. **Talk** — tap the mic and speak. The character answers out loud, in character, in Spanish.
+5. **Get help when you need it**
    - 💡 **Hint** — three things you could say next, with English meanings. Tap one to hear it.
-   - 📖 **Useful phrases** — a cheat sheet for the situation.
+   - 📖 **Cheat sheet** — key phrases for the situation.
    - 🌐 **English** / 🐢 **Slow** — under each thing they say.
    - ✏️ Coaching notes appear under your own lines when you make a mistake that matters.
-5. **Review** — when you finish (or tap *End & review*), you get what went well, what to say better next time, and phrases worth memorizing.
+6. **Review** — stars, XP, what went well, what to say better next time, and phrases worth saving.
 
-### Scenarios
+### What keeps you coming back
 
-| Category | Scenarios |
-|---|---|
-| Food & drink | Ordering at a restaurant · Getting a coffee |
-| Shopping & errands | At the grocery store · At the pharmacy · Bargaining at a market |
-| Getting around | Taking a taxi · Asking for directions · Buying a bus ticket |
-| Travel & people | Checking into a hotel · Meeting someone new |
-| Your own | Describe any situation in a sentence and the AI builds the scene |
+- **XP and ranks** — from *Turista* up to *Leyenda*. Each goal earns XP; finishing a scene, skipping hints and harder scenes earn more.
+- **Stars** — up to ★★★ per scene (all goals with at most one hint).
+- **Day streak** and a **scene of the day** worth bonus XP.
+- **Phrasebook** — tap ☆ on any hint or phrase to keep it.
+
+Progress is stored in the browser (localStorage); there are no accounts.
+
+### Categories
+
+Food & drink · Shopping · Getting around · Travel & hotels · Friends & small talk · Adventure & nature ·
+Culture & fun · Daily life · Health & emergencies · Dating & romance · Work & study · Tricky situations
 
 ## Quick start
 
@@ -47,42 +52,39 @@ browsers you can still type your replies.
 | Type instead | Tap ⌨️ |
 | Hands-free | Tick the box under the mic: it listens again automatically after each reply |
 
-## Adding a scenario
+## Adding scenarios
 
-Scenarios live in `backend/scenarios.py`. Append a dict to `SCENARIOS`:
+Scenarios live in `backend/packs/`, one file per category. Add a line to a pack:
 
 ```python
-{
-    "id": "bank",
-    "category": "errands",            # one of CATEGORIES
-    "emoji": "🏦",
-    "title": "Exchanging money at a bank",
-    "place": "a bank branch",
-    "character": "Pablo, the teller",  # who the AI plays
-    "learner_role": "a traveler who needs local currency",
-    "intro": "You need cash. You walk up to the counter where Pablo is working.",
-    "goals": ["Say you want to exchange dollars", "Ask the exchange rate", "Thank him"],
-    "opening": {"es": "Buenos días. ¿En qué le puedo servir?", "en": "Good morning. How can I help you?"},
-    "starter_hints": [{"es": "Quiero cambiar dólares.", "en": "I want to exchange dollars."}],
-    "phrases": [{"es": "¿A cuánto está el dólar?", "en": "What's the dollar rate?"}],
-}
+S("bank_exchange", "🏦", "👨‍💼", "Exchanging money at a bank", "Pablo, the teller",
+  "You need cash. You walk up to the counter where Pablo is working.",
+  "Say you want to exchange dollars|Ask the exchange rate|Thank him",
+  "Buenos días. ¿En qué le puedo servir?", "Good morning. How can I help you?", 2),
 ```
 
-Countries and difficulty levels are defined in the same file.
+The arguments are: id, card emoji, character face, title, who the AI plays, the situation, goals
+separated by `|`, the opening line in Spanish and English, and difficulty (1–3).
+
+To add a category, create a new pack file with `CATEGORY`, `PHRASES` and `SCENARIOS` and list it in
+`backend/packs/__init__.py`. Countries and levels are in `backend/scenarios.py`.
+
+Run `python -m pytest tests` to check the catalog.
 
 ## Architecture
 
 ```
-Browser (frontend/index.html)            FastAPI (backend/server.py)          OpenRouter
+Browser (frontend/)                      FastAPI (backend/server.py)          OpenRouter
   speech recognition  ──── text ───────▶  POST /api/chat      ───────────▶   LLM plays the
-  speech synthesis    ◀─ reply, hints ──  POST /api/feedback  ◀───────────   character
-  scenario picker     ◀─────────────────  GET  /api/scenarios
+  speech synthesis    ◀─ reply, hints ──  POST /api/hints     ◀───────────   character
+  scenario picker     ◀─────────────────  POST /api/feedback
+  XP, stars, streak                       GET  /api/scenarios
 ```
 
-- **Frontend**: one HTML file, no build step. Speech in and out use the browser's Web Speech API.
+- **Frontend**: plain HTML, CSS and JS (`frontend/index.html`, `frontend/static/`), no build step. Speech in and out use the browser's Web Speech API.
 - **Backend**: FastAPI. Stateless — the browser sends the conversation with each request.
 - **LLM**: any OpenRouter chat model. Each turn returns the spoken reply, a translation, an optional correction, goal progress and next-step hints as one JSON object.
-- **Progress**: completed scenarios and your settings are saved in the browser (localStorage).
+- **Progress**: XP, stars, streak, phrasebook and settings are saved in the browser (localStorage).
 
 ## Configuration
 

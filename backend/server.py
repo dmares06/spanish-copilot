@@ -1,9 +1,10 @@
 """
 Spanish Copilot — backend server.
 
-Serves the single-page frontend and three JSON endpoints:
-  GET  /api/scenarios  — scenario catalog, countries, levels
+Serves the frontend and these JSON endpoints:
+  GET  /api/scenarios  — scenario catalog, categories, countries, levels
   POST /api/chat       — one turn of the role-play (AI answers in character)
+  POST /api/hints      — suggestions for what the learner could say next
   POST /api/feedback   — end-of-scene coaching summary
 
 The server is stateless: the browser sends the conversation so far with each request.
@@ -16,7 +17,9 @@ from typing import Literal
 import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from scenarios import (
@@ -26,6 +29,7 @@ from scenarios import (
     SCENARIOS,
     SURVIVAL_PHRASES,
     build_feedback_prompt,
+    build_hints_prompt,
     build_roleplay_prompt,
     custom_scenario,
     get_scenario,
@@ -38,6 +42,14 @@ OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-4o-mini")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 app = FastAPI(title="Spanish Copilot")
+app.add_middleware(GZipMiddleware, minimum_size=2000)
+
+CATEGORY_PHRASES = {c["id"]: c["phrases"] for c in CATEGORIES}
+
+
+def phrase_sheet(scenario: dict) -> list[dict]:
+    """The cheat sheet for a scenario: its own, its category's, or the survival phrases."""
+    return scenario.get("phrases") or CATEGORY_PHRASES.get(scenario["category"]) or SURVIVAL_PHRASES
 
 
 # ── Request models ───────────────────────────────────────────────────────────
@@ -214,9 +226,27 @@ async def chat(req: ChatRequest):
         "translation": str(data.get("translation") or "").strip(),
         "correction": correction.strip() if correction else None,
         "goals_done": sorted(goals),
-        "hints": clean_phrases(data.get("hints"), 3) or scenario["phrases"][:3],
+        "hints": clean_phrases(data.get("hints"), 3) or phrase_sheet(scenario)[:3],
         "done": data.get("done") is True,
     }
+
+
+@app.post("/api/hints")
+async def hints(req: SceneRequest):
+    """Three things the learner could say next. Used when a scene has no scripted starter hints."""
+    scenario, country, level = resolve(req)
+    transcript = "\n".join(
+        f"{'LEARNER' if t.role == 'user' else 'OTHER'}: {t.content}" for t in req.history
+    ) or "(The conversation has not started yet.)"
+    raw = await query_llm(
+        [
+            {"role": "system", "content": build_hints_prompt(scenario, country, level)},
+            {"role": "user", "content": transcript},
+        ],
+        max_tokens=250,
+    )
+    data = parse_json_object(raw) or {}
+    return {"hints": clean_phrases(data.get("hints"), 3) or phrase_sheet(scenario)[:3]}
 
 
 @app.post("/api/feedback")
@@ -261,7 +291,10 @@ async def feedback(req: SceneRequest):
 # ── Frontend ─────────────────────────────────────────────────────────────────
 @app.get("/")
 async def serve_index():
-    return FileResponse(BASE / "frontend" / "index.html")
+    return FileResponse(BASE / "frontend" / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=BASE / "frontend" / "static"), name="static")
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
