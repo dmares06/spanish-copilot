@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. In production, set each with `npx wrangler secret put NAME`.
+SESSION_SECRET=any-long-random-string
+OPENROUTER_API_KEY=
+STT_API_KEY=

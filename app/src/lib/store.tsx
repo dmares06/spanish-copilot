@@ -1,11 +1,10 @@
 /**
  * Everything the app remembers about the learner: settings, progress and saved phrases.
- * Kept on the device, and mirrored to the learner's account when they have one.
+ * Kept on this device only.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { supabase, useSession } from './auth';
 import { bumpStreak, dayKey, gradeCard, newCard, XP, type Card, type Streak } from './progress';
 import type { Phrase } from './types';
 
@@ -26,7 +25,6 @@ export type AppState = {
   phrases: SavedPhrase[];
   dailyDone: string; // the last day the daily scene was completed
   reminderHour: number | null;
-  updatedAt: number;
 };
 
 const INITIAL: AppState = {
@@ -40,7 +38,6 @@ const INITIAL: AppState = {
   phrases: [],
   dailyDone: '',
   reminderHour: null,
-  updatedAt: 0,
 };
 
 type Store = {
@@ -61,9 +58,8 @@ export const sceneKey = (language: string, scenarioId: string) => `${language}:$
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(INITIAL);
   const [ready, setReady] = useState(false);
-  const { userId } = useSession();
 
-  // Load what was saved on this device.
+  // Load what was saved on this device, and save every change back.
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => raw && setState({ ...INITIAL, ...JSON.parse(raw) }))
@@ -71,47 +67,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .finally(() => setReady(true));
   }, []);
 
-  // Every change is stamped, saved on the device, and (shortly after) to the account.
-  const change = useCallback((update: (s: AppState) => AppState) => {
-    setState((s) => ({ ...update(s), updatedAt: Date.now() }));
-  }, []);
-
   useEffect(() => {
     if (ready) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
   }, [state, ready]);
-
-  // When an account appears, take whichever copy is newer.
-  const pulledFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!supabase || !userId || !ready || pulledFor.current === userId) return;
-    pulledFor.current = userId;
-    supabase
-      .from('progress')
-      .select('data')
-      .eq('user_id', userId)
-      .maybeSingle()
-      .then(({ data }) => {
-        const remote = data?.data as AppState | undefined;
-        if (remote) setState((local) => (remote.updatedAt > local.updatedAt ? { ...INITIAL, ...remote } : local));
-      });
-  }, [userId, ready]);
-
-  useEffect(() => {
-    if (!supabase || !userId || !ready || pulledFor.current !== userId || state.updatedAt === 0) return;
-    const timer = setTimeout(() => {
-      supabase!.from('progress').upsert({ user_id: userId, data: state, updated_at: new Date(state.updatedAt).toISOString() }).then();
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, [state, userId, ready]);
 
   const store = useMemo<Store>(
     () => ({
       state,
       ready,
-      set: (patch) => change((s) => ({ ...s, ...patch })),
+      set: (patch) => setState((s) => ({ ...s, ...patch })),
 
       finishScene: ({ scenarioId, stars, xp, isDaily }) =>
-        change((s) => {
+        setState((s) => {
           const key = sceneKey(s.language, scenarioId);
           const before = s.scenes[key] ?? { stars: 0, plays: 0 };
           return {
@@ -124,16 +91,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
 
       savePhrase: (phrase) =>
-        change((s) => {
+        setState((s) => {
           if (s.phrases.some((p) => p.language === s.language && p.text === phrase.text)) return s;
           const saved: SavedPhrase = { ...phrase, language: s.language, card: newCard() };
           return { ...s, phrases: [saved, ...s.phrases].slice(0, MAX_PHRASES) };
         }),
 
-      removePhrase: (text) => change((s) => ({ ...s, phrases: s.phrases.filter((p) => !(p.language === s.language && p.text === text)) })),
+      removePhrase: (text) => setState((s) => ({ ...s, phrases: s.phrases.filter((p) => !(p.language === s.language && p.text === text)) })),
 
       gradePhrase: (text, knewIt) =>
-        change((s) => ({
+        setState((s) => ({
           ...s,
           xp: s.xp + (knewIt ? XP.review : 0),
           streak: bumpStreak(s.streak),
@@ -141,12 +108,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })),
 
       reset: async () => {
-        pulledFor.current = null;
         setState(INITIAL);
         await AsyncStorage.removeItem(STORAGE_KEY);
       },
     }),
-    [state, ready, change],
+    [state, ready],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;

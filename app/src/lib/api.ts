@@ -1,9 +1,10 @@
 /** The only place the app talks to the Copiloto API. */
 import { Platform } from 'react-native';
 
+import { clearToken, loadToken, saveToken } from './session';
 import type { Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult } from './types';
 
-const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TIMEOUT_MS = 50_000;
 
 /** An error whose message is safe to show to the learner. */
@@ -13,15 +14,19 @@ export class ApiError extends Error {
   }
 }
 
-let getToken: () => Promise<string | null> = async () => null;
+let pendingSession: Promise<string> | null = null;
 
-/** Lets the auth module supply the signed-in user's access token. */
-export function setTokenProvider(provider: () => Promise<string | null>) {
-  getToken = provider;
+/** The session token, creating a session on first use. Concurrent callers share one request. */
+async function sessionToken(): Promise<string> {
+  const saved = await loadToken();
+  if (saved) return saved;
+  pendingSession ??= send<{ token: string }>('/v1/session', { method: 'POST' })
+    .then(async ({ token }) => (await saveToken(token), token))
+    .finally(() => (pendingSession = null));
+  return pendingSession;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getToken();
+async function send<T>(path: string, init: RequestInit, token?: string): Promise<T> {
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
@@ -44,12 +49,23 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/** A request on behalf of the learner. If the session has expired, starts a new one and retries once. */
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  try {
+    return await send<T>(path, init, await sessionToken());
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    await clearToken();
+    return send<T>(path, init, await sessionToken());
+  }
+}
+
 function post<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
 export const api = {
-  catalog: () => request<Catalog>('/v1/catalog'),
+  catalog: () => send<Catalog>('/v1/catalog', {}),
 
   start: (scene: SceneRef) => post<SceneStart>('/v1/scenes/start', scene),
 
@@ -74,6 +90,4 @@ export const api = {
     }
     return (await request<{ text: string }>('/v1/transcribe', { method: 'POST', body: form })).text;
   },
-
-  deleteAccount: () => request<{ deleted: true }>('/v1/account', { method: 'DELETE' }),
 };

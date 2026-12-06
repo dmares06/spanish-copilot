@@ -1,15 +1,14 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
-import { api } from '@/lib/api';
-import { sendCode, signOut, supabase, useSession, verifyCode } from '@/lib/auth';
 import { setDailyReminder } from '@/lib/reminders';
+import { clearToken } from '@/lib/session';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import { Body, Button, Card, Chip, H1, IconButton, Label, Muted, Notice, Screen } from '@/ui/kit';
-import { color, radius, space } from '@/ui/theme';
+import { space } from '@/ui/theme';
 
 const REMINDER_HOURS = [8, 12, 18, 20];
 const hourLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
@@ -26,19 +25,14 @@ export default function Settings() {
   };
 
   const eraseEverything = async () => {
-    try {
-      if (supabase) await api.deleteAccount();
-      await setDailyReminder(null);
-      await signOut();
-      await reset();
-      router.replace('/onboarding');
-    } catch (e) {
-      setNote((e as Error).message);
-    }
+    await setDailyReminder(null);
+    await clearToken();
+    await reset();
+    router.replace('/onboarding');
   };
 
   const confirmErase = () => {
-    const message = 'This permanently deletes your account, progress and saved phrases. It cannot be undone.';
+    const message = 'This permanently deletes your progress and saved phrases from this device. It cannot be undone.';
     if (Platform.OS === 'web') return void (window.confirm(message) && eraseEverything());
     Alert.alert('Delete everything?', message, [
       { text: 'Cancel', style: 'cancel' },
@@ -75,99 +69,18 @@ export default function Settings() {
           </Card>
         )}
 
-        {supabase && <Account />}
-
         <Card style={styles.card}>
           <Label>Your data</Label>
           <Muted>
-            Recordings are sent to be transcribed and are not stored. Conversations are not stored. Your progress and saved phrases are kept on this
-            device{supabase ? ' and in your account' : ''}.
+            Recordings are sent to be transcribed and are not stored. Conversations are not stored. Your progress and saved phrases are kept only on
+            this device. There is no account.
           </Muted>
-          <Button title="Delete my account and data" kind="danger" onPress={confirmErase} />
+          <Button title="Delete my data" kind="danger" onPress={confirmErase} />
         </Card>
 
         <Muted style={styles.version}>Copiloto {Constants.expoConfig?.version}</Muted>
       </ScrollView>
     </Screen>
-  );
-}
-
-/** Adding an email keeps progress across devices. A 6-digit code is emailed; there are no passwords. */
-function Account() {
-  const { email } = useSession();
-  const [address, setAddress] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (email) {
-    return (
-      <Card style={styles.card}>
-        <Label>Account</Label>
-        <Body style={styles.bold}>{email}</Body>
-        <Muted>Your progress syncs to this account.</Muted>
-        <Button title="Sign out" kind="secondary" loading={busy} onPress={() => run(signOut)} />
-      </Card>
-    );
-  }
-
-  return (
-    <Card style={styles.card}>
-      <Label>Keep your progress</Label>
-      <Muted>Add your email to keep your streak, stars and phrases if you change phones.</Muted>
-      {error && <Notice text={error} />}
-      {!sent ? (
-        <>
-          <TextInput
-            value={address}
-            onChangeText={setAddress}
-            placeholder="you@example.com"
-            placeholderTextColor={color.muted}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            style={styles.input}
-            accessibilityLabel="Email address"
-          />
-          <Button
-            title="Email me a code"
-            loading={busy}
-            disabled={!/^\S+@\S+\.\S+$/.test(address.trim())}
-            onPress={() => run(async () => (await sendCode(address.trim()), setSent(true)))}
-          />
-        </>
-      ) : (
-        <>
-          <TextInput
-            value={code}
-            onChangeText={(t) => setCode(t.replace(/\D/g, ''))}
-            placeholder="6-digit code"
-            placeholderTextColor={color.muted}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            maxLength={6}
-            style={styles.input}
-            accessibilityLabel="Code from the email"
-          />
-          <Button title="Confirm" loading={busy} disabled={code.length !== 6} onPress={() => run(() => verifyCode(address.trim(), code))} />
-          <Button title="Use a different email" kind="ghost" onPress={() => (setSent(false), setCode(''))} />
-        </>
-      )}
-    </Card>
   );
 }
 
@@ -177,6 +90,5 @@ const styles = StyleSheet.create({
   card: { gap: space.sm },
   bold: { fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  input: { height: 50, borderRadius: radius.md, backgroundColor: color.bg, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, fontSize: 16, color: color.ink },
   version: { textAlign: 'center' },
 });
