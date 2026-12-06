@@ -1,143 +1,96 @@
-# 🗣️🇪🇸 Copiloto Español — Spanish Voice Tutor
+# 🗣️ Copiloto Español — practice real conversations out loud
 
-**An AI-powered Spanish tutor that you speak to, using the Tim Ferriss language learning technique.**
+A voice role-play partner for Spanish. Pick a real-life situation (grocery store, taxi, restaurant…),
+and the AI plays the local person you'd be talking to. You speak, they answer in Spanish, and
+hints pop up on screen whenever you're stuck.
 
-Built with inspiration from:
-- **Opal** (opal.google.com) — Google's no-code AI mini-app builder concept
-- **VibeVoice** (github.com/microsoft/VibeVoice) — Microsoft's open-source frontier voice AI
+## How it works
 
-## 🎯 What It Does
+1. **Pick where you are and your level** — Costa Rica, Mexico, Colombia, Spain or Argentina; beginner to advanced. The character uses that country's vocabulary, manners and currency.
+2. **Pick a scenario** — each one sets the scene and gives you a short checklist of things to get done.
+3. **Talk** — tap the mic and speak. The character answers out loud, in character, in Spanish.
+4. **Get help when you need it**
+   - 💡 **Hint** — three things you could say next, with English meanings. Tap one to hear it.
+   - 📖 **Useful phrases** — a cheat sheet for the situation.
+   - 🌐 **English** / 🐢 **Slow** — under each thing they say.
+   - ✏️ Coaching notes appear under your own lines when you make a mistake that matters.
+5. **Review** — when you finish (or tap *End & review*), you get what went well, what to say better next time, and phrases worth memorizing.
 
-You speak Spanish → the AI tutor responds in Spanish → you learn by doing.
+### Scenarios
 
-- **🎤 Voice-first**: Push-to-talk, real-time speech recognition (Web Speech API)
-- **🧠 Tim Ferriss technique**: 1000 most common words, sentence mining, correction by echo, speak from day one
-- **📚 15 curated topics**: From "Presentaciones" to "Planes para el Futuro"
-- **🔊 Spanish voice**: Browser TTS (no GPU needed) or optional VibeVoice TTS for better quality
-- **💡 Gentle corrections**: The tutor corrects without breaking conversation flow
-- **📊 Progress tracking**: Word count, message count, topics mastered
+| Category | Scenarios |
+|---|---|
+| Food & drink | Ordering at a restaurant · Getting a coffee |
+| Shopping & errands | At the grocery store · At the pharmacy · Bargaining at a market |
+| Getting around | Taking a taxi · Asking for directions · Buying a bus ticket |
+| Travel & people | Checking into a hotel · Meeting someone new |
+| Your own | Describe any situation in a sentence and the AI builds the scene |
 
-## 🚀 Quick Start
+## Quick start
 
 ```bash
-# 1. Clone / cd into the project
-cd ~/spanish-copilot
-
-# 2. Run the start script
 ./run.sh
 ```
 
-The script will:
-1. Ask for your **OpenRouter API key** (get one at https://openrouter.ai/keys — free credits available)
-2. Set up a Python virtual environment
-3. Optionally configure **VibeVoice** TTS (skip for browser TTS)
-4. Start the server at **http://localhost:8080**
+The script asks for an **OpenRouter API key** the first time (https://openrouter.ai/keys), saves it to
+`.env`, installs dependencies in a virtualenv and starts the server at **http://localhost:8080**.
 
-## 🎮 How to Use
+Use **Chrome, Edge or Safari** — voice input relies on the browser's Web Speech API. In other
+browsers you can still type your replies.
 
-| Action | Do This |
-|--------|---------|
-| **Speak** | Click 🎤 "Hablar" button or press **Spacebar** |
-| **Stop speaking** | Click again or press **Spacebar** |
-| **Replay audio** | Click 🔊 or press **L** |
-| **Type instead** | Click ⌨️ or press **T** |
-| **Change topic** | Click a topic chip or 📚 to browse all |
-| **Reset conversation** | Click 🔄 or press **R** |
-| **Settings** | ⚙️ to change language, voice speed, model |
+### Controls
 
-### Keyboard Shortcuts
-- `Space` — Toggle recording
-- `L` — Replay last response
-- `R` — Reset conversation
+| Action | How |
+|---|---|
+| Speak | Tap 🎤 or press **Space**. It sends after a short pause, or tap again to send right away |
+| Hint | Tap 💡 or press **H** |
+| Type instead | Tap ⌨️ |
+| Hands-free | Tick the box under the mic: it listens again automatically after each reply |
 
-## 🎙️ VibeVoice Integration (Optional)
+## Adding a scenario
 
-For better Spanish voice quality, you can run Microsoft's VibeVoice streaming TTS:
+Scenarios live in `backend/scenarios.py`. Append a dict to `SCENARIOS`:
 
-```bash
-# 1. Clone VibeVoice
-git clone https://github.com/microsoft/VibeVoice.git
-cd VibeVoice
-
-# 2. Install & run the streaming server (requires GPU)
-pip install -e .
-python demo/realtime_model_inference_from_file.py --port 3000
-
-# 3. Set VIBEVOICE_URL in your .env
-echo "VIBEVOICE_URL=http://localhost:3000" >> ~/spanish-copilot/.env
-
-# 4. Restart Copiloto Español
-cd ~/spanish-copilot && ./run.sh
+```python
+{
+    "id": "bank",
+    "category": "errands",            # one of CATEGORIES
+    "emoji": "🏦",
+    "title": "Exchanging money at a bank",
+    "place": "a bank branch",
+    "character": "Pablo, the teller",  # who the AI plays
+    "learner_role": "a traveler who needs local currency",
+    "intro": "You need cash. You walk up to the counter where Pablo is working.",
+    "goals": ["Say you want to exchange dollars", "Ask the exchange rate", "Thank him"],
+    "opening": {"es": "Buenos días. ¿En qué le puedo servir?", "en": "Good morning. How can I help you?"},
+    "starter_hints": [{"es": "Quiero cambiar dólares.", "en": "I want to exchange dollars."}],
+    "phrases": [{"es": "¿A cuánto está el dólar?", "en": "What's the dollar rate?"}],
+}
 ```
 
-Without VibeVoice, the app uses your browser's built-in Web Speech API for TTS — works on any device, no GPU needed.
+Countries and difficulty levels are defined in the same file.
 
-## 🧠 The Tim Ferriss Technique
-
-This tutor implements Tim Ferriss's language learning system:
-
-1. **1000 most common words** — These cover ~80% of daily Spanish conversation
-2. **The "Holy Trinity"** — Focus on three verb tenses first: past (-ed), present (-ing), future (will)
-3. **Sentence mining** — Every exchange is a learning opportunity
-4. **Speak from day one** — Conversation, not memorization
-5. **Gentle correction by echo** — Errors are corrected by repeating the correct version naturally
-
-## 🏗️ Architecture
+## Architecture
 
 ```
-┌─────────────────┐     ┌──────────────────┐     ┌──────────────┐
-│  Browser (UI)   │────▶│  FastAPI Server  │────▶│  OpenRouter  │
-│  Web Speech API │     │  (port 8080)     │     │  (LLM Tutor) │
-│  Speech Recog   │◀────│  /api/chat       │◀────│  GPT-4o-mini │
-│  TTS (browser)  │     │  /api/tts (WS)   │     │              │
-└─────────────────┘     │  /api/topics     │     └──────────────┘
-                        └──────────────────┘
-                                │
-                        ┌───────▼────────┐
-                        │  VibeVoice TTS  │
-                        │  (optional)     │
-                        └────────────────┘
+Browser (frontend/index.html)            FastAPI (backend/server.py)          OpenRouter
+  speech recognition  ──── text ───────▶  POST /api/chat      ───────────▶   LLM plays the
+  speech synthesis    ◀─ reply, hints ──  POST /api/feedback  ◀───────────   character
+  scenario picker     ◀─────────────────  GET  /api/scenarios
 ```
 
-## 🛠️ Tech Stack
+- **Frontend**: one HTML file, no build step. Speech in and out use the browser's Web Speech API.
+- **Backend**: FastAPI. Stateless — the browser sends the conversation with each request.
+- **LLM**: any OpenRouter chat model. Each turn returns the spoken reply, a translation, an optional correction, goal progress and next-step hints as one JSON object.
+- **Progress**: completed scenarios and your settings are saved in the browser (localStorage).
 
-- **Frontend**: Vanilla HTML/CSS/JS (no framework needed)
-- **Backend**: Python FastAPI
-- **LLM**: OpenRouter (GPT-4o-mini default, Claude/Gemini/DeepSeek options)
-- **Voice**: Web Speech API (browser) or VibeVoice (optional GPU)
-- **No database**: All state is in-memory
-
-## 📁 Project Structure
-
-```
-spanish-copilot/
-├── run.sh              # Start script
-├── backend/
-│   ├── server.py       # FastAPI server
-│   └── tutor.py        # Tim Ferriss tutor logic + word list
-├── frontend/
-│   └── index.html      # Single-page app
-└── .env                # API keys (created by run.sh)
-```
-
-## 🔧 Configuration
-
-Set these environment variables (or they'll be prompted):
+## Configuration
 
 | Variable | Default | Description |
-|----------|---------|-------------|
-| `OPENROUTER_API_KEY` | — | **Required**. Your OpenRouter API key |
-| `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | LLM model for the tutor |
-| `VIBEVOICE_URL` | — | Optional VibeVoice TTS server URL |
+|---|---|---|
+| `OPENROUTER_API_KEY` | — | **Required** |
+| `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | Model that plays the characters |
 | `PORT` | `8080` | Server port |
-
-## 📝 Notes
-
-- This is a **single-user** app. Sessions are in-memory.
-- The 1000 most common Spanish words are embedded in `tutor.py`
-- Speech recognition requires a browser that supports Web Speech API (Chrome, Edge, Safari)
-- For best results, use Chrome or Edge on desktop
-- No data is stored — everything resets when you refresh or reset
 
 ---
 

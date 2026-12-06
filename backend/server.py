@@ -1,291 +1,282 @@
 """
-Spanish Copilot — Backend Server
-Combines Opal-style AI mini-app with VibeVoice voice AI + stage system
-"""
-import os
-import json
-import asyncio
-import traceback
-from pathlib import Path
-from typing import Optional
+Spanish Copilot — backend server.
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+Serves the single-page frontend and three JSON endpoints:
+  GET  /api/scenarios  — scenario catalog, countries, levels
+  POST /api/chat       — one turn of the role-play (AI answers in character)
+  POST /api/feedback   — end-of-scene coaching summary
+
+The server is stateless: the browser sends the conversation so far with each request.
+"""
+import json
+import os
+from pathlib import Path
+from typing import Literal
+
 import httpx
 import uvicorn
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
-from tutor import (
-    TUTOR_SYSTEM_PROMPT,
-    STAGES,
-    get_conversation_topics,
-    get_user_stage,
-    get_stage_progress,
-    build_stage_prompt,
-    TOPIC_STAGES,
+from scenarios import (
+    CATEGORIES,
+    COUNTRIES,
+    LEVELS,
+    SCENARIOS,
+    SURVIVAL_PHRASES,
+    build_feedback_prompt,
+    build_roleplay_prompt,
+    custom_scenario,
+    get_scenario,
 )
 
-# ── Config ──────────────────────────────────────────────────────────────────────
+# ── Config ───────────────────────────────────────────────────────────────────
 BASE = Path(__file__).parent.parent
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "openai/gpt-4o-mini")
-VIBEVOICE_URL = os.environ.get("VIBEVOICE_URL", "")
-SAMPLE_RATE = 24_000
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 app = FastAPI(title="Spanish Copilot")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-# ── In-memory conversation state ────────────────────────────────────────────────
-class Session:
-    def __init__(self):
-        self.base_prompt = TUTOR_SYSTEM_PROMPT
-        self.messages = [{"role": "system", "content": self.base_prompt}]
-        self.topic_index = 0
-        self.topic_slug = "presentaciones"
-        self.seen_words = set()
-        self.conversation_count = 0
-        self.topics_completed = set()
-        self.current_stage_id = 1
-        self._update_stage_prompt()
 
-    def _update_stage_prompt(self):
-        """Rebuild the system prompt with stage instructions."""
-        stage = get_user_stage(self.conversation_count, len(self.seen_words), len(self.topics_completed))
-        self.current_stage_id = stage["id"]
-        topic = get_conversation_topics()[self.topic_index]["title"] if self.topic_index < len(get_conversation_topics()) else None
-        stage_instr = build_stage_prompt(stage, topic)
+# ── Request models ───────────────────────────────────────────────────────────
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=2000)
 
-        # Replace the system prompt — keep base + stage instructions
-        self.messages[0] = {
-            "role": "system",
-            "content": self.base_prompt + stage_instr
-        }
 
-    def get_stage(self) -> dict:
-        return get_user_stage(self.conversation_count, len(self.seen_words), len(self.topics_completed))
+class SceneRequest(BaseModel):
+    scenario_id: str
+    custom: str = Field("", max_length=600)
+    country: str = "cr"
+    level: str = "beginner"
+    history: list[Turn] = Field(default_factory=list, max_length=80)
 
-    def get_progress(self) -> dict:
-        stage = self.get_stage()
-        return get_stage_progress(stage, self.conversation_count, len(self.seen_words), len(self.topics_completed))
 
-sessions: dict[str, Session] = {}
+class ChatRequest(SceneRequest):
+    text: str = Field("", max_length=1000)
+    goals_done: list[int] = Field(default_factory=list, max_length=20)
 
-def get_or_create_session(session_id: str) -> Session:
-    if session_id not in sessions:
-        sessions[session_id] = Session()
-    return sessions[session_id]
 
-# ── Models ──────────────────────────────────────────────────────────────────────
-class ChatRequest(BaseModel):
-    text: str
-    session_id: str = "default"
-
-class ChatResponse(BaseModel):
-    reply: str
-    correction: Optional[str] = None
-    new_words: list[str] = []
-    topic: Optional[str] = None
-    stage: Optional[dict] = None
-    progress: Optional[dict] = None
-
-# ── LLM Tutor ───────────────────────────────────────────────────────────────────
-async def query_llm(messages: list[dict]) -> str:
+# ── LLM ──────────────────────────────────────────────────────────────────────
+async def query_llm(messages: list[dict], max_tokens: int = 500) -> str:
+    """Send a chat completion to OpenRouter and return the raw text."""
     if not OPENROUTER_API_KEY:
-        return "Error: OPENROUTER_API_KEY no configurada. Por favor, configura la variable de entorno."
+        raise HTTPException(503, "OPENROUTER_API_KEY is not set. Add it to .env and restart the server.")
 
     headers = {
         "Authorization": f"Bearer {OPENROUTER_API_KEY}",
         "Content-Type": "application/json",
-        "HTTP-Referer": "https://spanish-copilot.app",
         "X-Title": "Spanish Copilot",
     }
-
     payload = {
         "model": OPENROUTER_MODEL,
         "messages": messages,
         "temperature": 0.7,
-        "max_tokens": 500,
+        "max_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
     }
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            headers=headers,
-            json=payload,
-        )
-        response.raise_for_status()
-        data = response.json()
-        return data["choices"][0]["message"]["content"]
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            response = await client.post(OPENROUTER_URL, headers=headers, json=payload)
+            if response.status_code == 400:
+                # Some models don't support JSON mode; the prompt still asks for JSON.
+                payload.pop("response_format")
+                response = await client.post(OPENROUTER_URL, headers=headers, json=payload)
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Could not reach the AI service: {e.__class__.__name__}")
 
-# ── API Routes ──────────────────────────────────────────────────────────────────
+    if response.status_code in (401, 403):
+        raise HTTPException(502, "The AI service rejected the API key. Check OPENROUTER_API_KEY.")
+    if response.status_code == 402:
+        raise HTTPException(502, "The OpenRouter account is out of credits.")
+    if response.status_code >= 400:
+        raise HTTPException(502, f"The AI service returned an error ({response.status_code}).")
 
+    try:
+        return response.json()["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise HTTPException(502, "The AI service returned an unexpected response.")
+
+
+def parse_json_object(raw: str) -> dict | None:
+    """Parse a JSON object out of a model response, tolerating code fences and stray text."""
+    start, end = raw.find("{"), raw.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        data = json.loads(raw[start:end + 1])
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def clean_phrases(items, limit: int) -> list[dict]:
+    """Keep only well-formed {es, en} pairs."""
+    out = []
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, dict) and isinstance(item.get("es"), str) and item["es"].strip():
+                out.append({"es": item["es"].strip(), "en": str(item.get("en") or "").strip()})
+    return out[:limit]
+
+
+def clean_strings(items, limit: int) -> list[str]:
+    if not isinstance(items, list):
+        return []
+    return [s.strip() for s in items if isinstance(s, str) and s.strip()][:limit]
+
+
+def resolve(req: SceneRequest) -> tuple[dict, dict, dict]:
+    """Look up the scenario, country and level for a request."""
+    if req.scenario_id == "custom":
+        if not req.custom.strip():
+            raise HTTPException(400, "Describe the situation you want to practice.")
+        scenario = custom_scenario(req.custom.strip())
+    else:
+        scenario = get_scenario(req.scenario_id)
+        if not scenario:
+            raise HTTPException(404, "Unknown scenario.")
+    country = COUNTRIES.get(req.country) or COUNTRIES["cr"]
+    level = LEVELS.get(req.level) or LEVELS["beginner"]
+    return scenario, country, level
+
+
+# ── API routes ───────────────────────────────────────────────────────────────
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "vibevoice": bool(VIBEVOICE_URL)}
+    return {"status": "ok", "llm_configured": bool(OPENROUTER_API_KEY), "model": OPENROUTER_MODEL}
 
-@app.get("/api/stage")
-async def get_stage_info(session_id: str = "default"):
-    """Get the user's current stage and progress."""
-    session = get_or_create_session(session_id)
+
+@app.get("/api/scenarios")
+async def list_scenarios():
     return {
-        "stage": session.get_stage(),
-        "progress": session.get_progress(),
-        "conversations": session.conversation_count,
-        "words_learned": len(session.seen_words),
-        "topics_completed": len(session.topics_completed),
-        "all_stages": [
-            {
-                "id": s["id"],
-                "name": s["name"],
-                "title": s["title"],
-                "emoji": s["emoji"],
-                "description": s["description"],
-            }
-            for s in STAGES
+        "categories": CATEGORIES,
+        "scenarios": SCENARIOS,
+        "countries": [
+            {"id": cid, "name": c["name"], "flag": c["flag"], "lang": c["lang"]}
+            for cid, c in COUNTRIES.items()
         ],
+        "levels": [
+            {"id": lid, "name": l["name"], "tts_rate": l["tts_rate"]}
+            for lid, l in LEVELS.items()
+        ],
+        "survival_phrases": SURVIVAL_PHRASES,
+        "llm_configured": bool(OPENROUTER_API_KEY),
     }
+
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
-    session = get_or_create_session(req.session_id)
+    """One turn: the learner said `text`; the character answers.
 
-    # Track user message
-    session.messages.append({"role": "user", "content": req.text})
+    With an empty `text` and empty history, the character opens the scene
+    (used for custom scenarios, which have no scripted opening line).
+    """
+    scenario, country, level = resolve(req)
+    text = req.text.strip()
+    if not text and req.history:
+        raise HTTPException(400, "Empty message.")
 
-    # Update stage before responding
-    session._update_stage_prompt()
+    messages = [{"role": "system", "content": build_roleplay_prompt(scenario, country, level)}]
+    for turn in req.history:
+        # Assistant turns go back in the same JSON shape the model is asked to produce.
+        content = json.dumps({"reply": turn.content}, ensure_ascii=False) if turn.role == "assistant" else turn.content
+        messages.append({"role": turn.role, "content": content})
+    messages.append({
+        "role": "user",
+        "content": text or "(The learner has just arrived. Begin the scene with your opening line.)",
+    })
 
-    # Get response from LLM
-    reply = await query_llm(session.messages)
+    raw = await query_llm(messages)
+    data = parse_json_object(raw)
+    if data is None:
+        # Model ignored the format: treat the whole response as the spoken line.
+        data = {"reply": raw}
 
-    # Track assistant response
-    session.messages.append({"role": "assistant", "content": reply})
+    reply = str(data.get("reply") or "").strip()
+    if not reply:
+        raise HTTPException(502, "The AI service returned an empty reply. Try again.")
 
-    # Extract new words
-    new_words = []
-    for word in reply.lower().split():
-        word = word.strip(".,!?¿¡:;\"'()[]{}")
-        if word and word not in session.seen_words and len(word) > 3:
-            session.seen_words.add(word)
-            if len(new_words) < 3:
-                new_words.append(word)
+    n_goals = len(scenario["goals"])
+    goals = {g for g in req.goals_done if 1 <= g <= n_goals}
+    if isinstance(data.get("goals_done"), list):
+        goals |= {g for g in data["goals_done"] if isinstance(g, int) and not isinstance(g, bool) and 1 <= g <= n_goals}
 
-    session.conversation_count += 1
+    correction = data.get("correction")
+    if not isinstance(correction, str) or not correction.strip() or not text:
+        correction = None
 
-    # Mark current topic as completed if enough conversation
-    session.topics_completed.add(session.topic_slug)
+    return {
+        "reply": reply,
+        "translation": str(data.get("translation") or "").strip(),
+        "correction": correction.strip() if correction else None,
+        "goals_done": sorted(goals),
+        "hints": clean_phrases(data.get("hints"), 3) or scenario["phrases"][:3],
+        "done": data.get("done") is True,
+    }
 
-    # Get stage info
-    stage = session.get_stage()
-    progress = session.get_progress()
 
-    # Check if user just levelled up
-    previous_stage_id = session.current_stage_id
-    session._update_stage_prompt()
-    new_stage_id = session.current_stage_id
+@app.post("/api/feedback")
+async def feedback(req: SceneRequest):
+    """Coaching summary for a finished scene."""
+    scenario, country, level = resolve(req)
+    if not any(t.role == "user" for t in req.history):
+        raise HTTPException(400, "Nothing to review yet.")
 
-    topic_title = get_conversation_topics()[session.topic_index % len(get_conversation_topics())]["title"]
-
-    return ChatResponse(
-        reply=reply,
-        new_words=list(set(new_words)),
-        topic=topic_title,
-        stage={
-            "id": stage["id"],
-            "name": stage["name"],
-            "title": stage["title"],
-            "emoji": stage["emoji"],
-            "description": stage["description"],
-            "just_leveled_up": new_stage_id > previous_stage_id,
-        },
-        progress=progress,
+    transcript = "\n".join(
+        f"{'LEARNER' if t.role == 'user' else 'OTHER'}: {t.content}" for t in req.history
     )
+    raw = await query_llm(
+        [
+            {"role": "system", "content": build_feedback_prompt(scenario, country, level)},
+            {"role": "user", "content": transcript},
+        ],
+        max_tokens=700,
+    )
+    data = parse_json_object(raw)
+    if data is None:
+        raise HTTPException(502, "The AI service returned an unreadable review. Try again.")
 
-@app.post("/api/reset")
-async def reset_session(session_id: str = "default"):
-    sessions[session_id] = Session()
-    return {"status": "reset"}
+    improve = []
+    if isinstance(data.get("improve"), list):
+        for item in data["improve"][:3]:
+            if isinstance(item, dict) and isinstance(item.get("better"), str) and item["better"].strip():
+                improve.append({
+                    "said": str(item.get("said") or "").strip(),
+                    "better": item["better"].strip(),
+                    "why": str(item.get("why") or "").strip(),
+                })
 
-@app.get("/api/topics")
-async def get_topics():
-    topics = get_conversation_topics()
-    return [
-        {
-            "slug": t["name"],
-            "title": t["title"],
-            "level": t["level"],
-            "focus": t["focus"],
-            "stage": TOPIC_STAGES.get(t["name"], 1),
-        }
-        for t in topics
-    ]
+    return {
+        "summary": str(data.get("summary") or "").strip(),
+        "went_well": clean_strings(data.get("went_well"), 3),
+        "improve": improve,
+        "phrases": clean_phrases(data.get("phrases"), 4),
+    }
 
-@app.post("/api/topic")
-async def set_topic(topic_slug: str, session_id: str = "default"):
-    topics = get_conversation_topics()
-    for i, t in enumerate(topics):
-        if t["name"] == topic_slug:
-            session = get_or_create_session(session_id)
-            session.topic_index = i
-            session.topic_slug = topic_slug
-            session.messages.append({
-                "role": "system",
-                "content": f"Tema de conversación actual: {t['title']}. {t['prompt']}"
-            })
-            session._update_stage_prompt()
-            return {"status": "ok", "topic": t["title"]}
-    return {"status": "error", "message": "Topic not found"}
 
-# ── VibeVoice TTS WebSocket ────────────────────────────────────────────────────
-@app.websocket("/api/tts")
-async def tts_websocket(ws: WebSocket):
-    await ws.accept()
-    if VIBEVOICE_URL:
-        try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
-                async with client.stream(
-                    "GET",
-                    f"{VIBEVOICE_URL}/stream",
-                    params={"text": ws.query_params.get("text", "")},
-                ) as response:
-                    async for chunk in response.aiter_bytes():
-                        await ws.send_bytes(chunk)
-        except Exception as e:
-            await ws.send_text(json.dumps({"type": "error", "message": str(e)}))
-    else:
-        await ws.send_text(json.dumps({"type": "no-vibevoice", "message": "Using browser TTS fallback"}))
-    await ws.close()
-
-# ── Serve Frontend ──────────────────────────────────────────────────────────────
+# ── Frontend ─────────────────────────────────────────────────────────────────
 @app.get("/")
 async def serve_index():
     return FileResponse(BASE / "frontend" / "index.html")
 
-@app.get("/{path:path}")
-async def serve_static(path: str):
-    file_path = BASE / "frontend" / path
-    if file_path.exists() and file_path.is_file():
-        return FileResponse(file_path)
-    return FileResponse(BASE / "frontend" / "index.html")
 
-# ── Main ────────────────────────────────────────────────────────────────────────
+# ── Main ─────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     host = os.environ.get("HOST", "0.0.0.0")
 
     if not OPENROUTER_API_KEY:
-        print("⚠️  OPENROUTER_API_KEY not set. The LLM tutor won't work.")
-        print("   Set it in your environment: export OPENROUTER_API_KEY='sk-...'")
+        print("⚠️  OPENROUTER_API_KEY not set. Conversations won't work until it is.")
+        print("   export OPENROUTER_API_KEY='sk-...'")
         print()
 
-    print(f"🎙️  Spanish Copilot starting on http://{host}:{port}")
-    print(f"📚  Using OpenRouter model: {OPENROUTER_MODEL}")
-    print(f"🌱  Stage system: 5 levels active")
-    if VIBEVOICE_URL:
-        print(f"🔊  VibeVoice TTS: {VIBEVOICE_URL}")
-    else:
-        print("🔊  VibeVoice TTS: not configured (using browser TTS fallback)")
+    print(f"🎙️  Spanish Copilot on http://localhost:{port}")
+    print(f"🤖  Model: {OPENROUTER_MODEL}")
+    print(f"🎬  {len(SCENARIOS)} scenarios loaded")
     print()
 
     uvicorn.run(app, host=host, port=port, log_level="info")
