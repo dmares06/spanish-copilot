@@ -11,9 +11,9 @@ export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correct
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
 export type Outcome = { stars: number; xp: number };
 
-type Setup = { scenario: Scenario | null; custom: string; scenarioIndex: number; scenarioCount: number; language: Language; country: Country; level: Level };
+type Setup = { scenario: Scenario | null; custom: string; words: Phrase[]; scenarioIndex: number; scenarioCount: number; language: Language; country: Country; level: Level };
 
-export function useScene({ scenario, custom, scenarioIndex, scenarioCount, language, country, level }: Setup) {
+export function useScene({ scenario, custom: described, words, scenarioIndex, scenarioCount, language, country, level }: Setup) {
   const { state, finishScene } = useStore();
   const [phase, setPhase] = useState<Phase>('loading');
   const [start, setStart] = useState<SceneStart | null>(null);
@@ -28,10 +28,21 @@ export function useScene({ scenario, custom, scenarioIndex, scenarioCount, langu
   const nextId = useRef(1);
   const alive = useRef(true);
 
-  const goals = scenario?.goals ?? [];
+  // A scene built from chosen words has no description until the API invents its setting.
+  const custom = described || start?.setting || '';
+  // The checklist: the scenario's goals, or using each chosen word (the API numbers them the same way).
+  const goals = useMemo(() => scenario?.goals ?? words.map((w) => `Use “${w.text}” (${w.translation})`), [scenario, words]);
   const ref: SceneRef = useMemo(
-    () => ({ scenario_id: scenario?.id ?? 'custom', custom, language: language.code, country: country.id, level: level.id, name: start?.name ?? '' }),
-    [scenario, custom, language, country, level, start],
+    () => ({
+      scenario_id: scenario?.id ?? 'custom',
+      custom,
+      words: scenario ? [] : words.map((w) => w.text),
+      language: language.code,
+      country: country.id,
+      level: level.id,
+      name: start?.name ?? '',
+    }),
+    [scenario, custom, words, language, country, level, start],
   );
   const history: Turn[] = useMemo(() => messages.map((m) => ({ role: m.role, content: m.text })), [messages]);
   const speak = useCallback((text: string, onDone?: () => void) => say(text, country.locale, level.speech_rate, onDone), [country, level]);
@@ -72,7 +83,7 @@ export function useScene({ scenario, custom, scenarioIndex, scenarioCount, langu
     const isDaily = !!scenario && scenarioIndex === dailyIndex(scenarioCount) && state.dailyDone !== dayKey();
     const result = {
       stars: starsFor(goalsDone.length, goals.length, hintsUsed),
-      xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: !scenario }),
+      xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: goals.length === 0 }),
     };
     setOutcome(result);
     setPhase('results');
@@ -134,7 +145,7 @@ export function useScene({ scenario, custom, scenarioIndex, scenarioCount, langu
     }
   }, [hints, ref, history]);
 
-  return { phase, start, goals, messages, goalsDone, hints, hintsUsed, busy, error, outcome, review, load, begin, send, askForHints, finish, speak, clearError: () => setError(null) };
+  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, outcome, review, load, begin, send, askForHints, finish, speak, clearError: () => setError(null) };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

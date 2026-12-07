@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
+import { Quiz } from '@/ui/Quiz';
 import { color, space } from '@/ui/theme';
 
 import type { SceneSession } from './useScene';
@@ -13,7 +14,13 @@ const HEADLINE = ['Good start', 'Nice work', 'Well done!', 'Nailed it!'];
 
 /** After the conversation: stars, XP, and honest coaching on what was said. */
 export function Results({ session, country, level }: { session: SceneSession; country: Country; level: Level }) {
-  const { outcome, review, goals, goalsDone, error, begin } = session;
+  const { outcome, review, start, goals, goalsDone, error, begin } = session;
+  const [quizzing, setQuizzing] = useState(false);
+  // The quiz draws on the phrases this scene taught: the cheat sheet plus the coach's picks.
+  const quizItems = useMemo(() => {
+    const all = [...(start?.phrases ?? []), ...(review?.phrases ?? [])];
+    return all.filter((p, i) => p.translation && all.findIndex((q) => q.text === p.text) === i);
+  }, [start, review]);
   const pop = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.spring(pop, { toValue: 1, friction: 5, useNativeDriver: true }).start();
@@ -90,11 +97,21 @@ export function Results({ session, country, level }: { session: SceneSession; co
             )}
           </>
         )}
+        {review && quizItems.length >= 3 && (
+          <Card style={styles.quiz} onPress={() => setQuizzing(true)} label="Quick quiz on this scene's phrases">
+            <Text style={styles.quizEmoji}>🧠</Text>
+            <View style={{ flex: 1 }}>
+              <Body style={styles.bold}>Quick quiz</Body>
+              <Muted>See what stuck from this scene. Takes a minute.</Muted>
+            </View>
+          </Card>
+        )}
       </ScrollView>
       <View style={styles.footer}>
         <Button title="Try again" kind="secondary" onPress={begin} style={{ flex: 1 }} />
         <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
       </View>
+      {quizzing && <Quiz items={quizItems} locale={country.locale} onClose={() => setQuizzing(false)} />}
     </View>
   );
 }
@@ -109,5 +126,8 @@ const styles = StyleSheet.create({
   fix: { gap: 2, paddingVertical: space.xs },
   said: { textDecorationLine: 'line-through' },
   better: { fontWeight: '800', color: color.good },
+  quiz: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  quizEmoji: { fontSize: 30 },
+  bold: { fontWeight: '800' },
   footer: { flexDirection: 'row', gap: space.md, padding: space.lg, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.bg },
 });

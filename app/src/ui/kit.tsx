@@ -59,7 +59,7 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
       {loading ? (
         <ActivityIndicator color={kind === 'primary' ? '#fff' : color.ink} />
       ) : (
-        <Text style={[styles.buttonText, kind === 'primary' && { color: '#fff' }, kind === 'danger' && { color: color.bad }]}>{title}</Text>
+        <Text numberOfLines={1} style={[styles.buttonText, kind === 'primary' && { color: '#fff' }, kind === 'danger' && { color: color.bad }]}>{title}</Text>
       )}
     </Pressable>
   );
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: '800', color: color.muted, letterSpacing: 0.8, textTransform: 'uppercase' },
   card: { backgroundColor: color.card, borderRadius: radius.lg, padding: space.lg, ...shadow },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
-  button: { minHeight: 54, borderRadius: radius.pill, paddingHorizontal: space.xl, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 54, borderRadius: radius.pill, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' },
   primary: { backgroundColor: color.brand },
   secondary: { backgroundColor: color.card, borderWidth: 1.5, borderColor: color.line },
   ghost: { backgroundColor: 'transparent' },

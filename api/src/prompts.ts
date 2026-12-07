@@ -1,16 +1,18 @@
 /** Prompts for the role-play. A Scene is everything the prompts need to know about one session. */
-import type { Country, Language, Level, Scenario } from './catalog';
+import type { Country, Language, Level, Scenario, WordGroup } from './catalog';
 
 export type Scene = {
   scenario: Scenario | null; // null for a situation the learner described themselves
   custom: string; // the learner's description when scenario is null
+  words: string[]; // words the learner chose to practice, in the language being learned (may be empty)
   language: Language;
   country: Country;
   level: Level;
   name: string; // the character's first name, chosen when the scene started
 };
 
-export const goalsOf = (scene: Scene) => scene.scenario?.goals ?? [];
+/** The checklist for a scene: the scenario's goals, or using each chosen word. */
+export const goalsOf = (scene: Scene) => scene.scenario?.goals ?? scene.words.map((w) => `Use "${w}"`);
 const romanized = (scene: Scene) => scene.language.script !== 'latin';
 
 /** The language as spoken in this country, e.g. "Spanish as spoken in Costa Rica." */
@@ -26,6 +28,9 @@ function phraseShape(scene: Scene): string {
 
 function situation(scene: Scene): string {
   const s = scene.scenario;
+  if (!s && !scene.custom) {
+    return `An everyday situation in ${scene.country.name} in which a visitor would naturally need the words they are practicing. Play the person they would be talking to.`;
+  }
   if (!s) {
     return (
       'The learner described the situation they want to practice (in their own words):\n' +
@@ -62,17 +67,24 @@ export function startPrompt(scene: Scene): string {
   const opening = scene.scenario
     ? `Your opening line should mean roughly: "${scene.scenario.opening}"`
     : 'Open the scene the way that person naturally would.';
+  const inventing = !scene.scenario && !scene.custom;
+  const words = scene.words.length
+    ? `\nThe learner wants to practice these words: ${scene.words.join(', ')}. ${inventing ? 'Invent a short, concrete situation where all of them come up naturally. ' : ''}Make the hints and phrases use them.\n`
+    : '';
+  const setting = inventing
+    ? '\n  "setting": "one English sentence telling the learner where they are and who they are talking to, addressed as \'you\'",'
+    : '';
   return `You are setting up a conversation-practice scene for a language learner. You will play a local person; the learner plays themselves.
 
 ${situation(scene)}
 
 LANGUAGE: ${tongue(scene)}
 ${scene.level.style}
-
+${words}
 ${opening} Say it the way a real person in ${scene.country.name} would: local wording and the right level of formality. Do not assume the learner's gender.
 
 Respond with a single JSON object and nothing else:
-{
+{${setting}
   "name": "a first name for your character that is common in ${scene.country.name} (keep the given name if it already fits)",
   "opening": "your opening line in ${scene.language.name}",${roman}
   "translation": "natural English translation of the opening",
@@ -145,4 +157,23 @@ Respond with a single JSON object and nothing else:
   "improve": [up to 3 of the most useful fixes, each {"said": "what the learner said", "better": "a more natural or correct way to say it", "why": "short reason"}],
   "phrases": [up to 4 phrases from or for this situation worth memorizing, each ${phraseShape(scene)}]
 }`;
+}
+
+/** Translates one group of the core vocabulary for a language and country. */
+export function vocabularyPrompt(group: WordGroup, language: Language, country: Country): string {
+  const roman = language.script !== 'latin' ? ' "romanization": "pronunciation in Latin letters",' : '';
+  const note = language.note ? ` ${language.note}` : '';
+  return `You are building a core-vocabulary list for travelers learning ${language.name} as spoken in ${country.name}.${note}
+
+For each English entry below, give the single most common, natural, everyday equivalent used in ${country.name}.
+- Text in parentheses only clarifies the sense; do not translate it.
+- For verbs ("to eat") give the dictionary form.
+- If the language has no direct equivalent, give the closest everyday way to express the idea.
+- Add one very short example sentence (8 words at most) that a traveler might really say or hear, using the word.
+
+Entries (${group.name}):
+${group.words.map((w, i) => `${i + 1}. ${w}`).join('\n')}
+
+Respond with a single JSON object and nothing else:
+{"words": [{"en": "the entry exactly as given", "text": "the ${language.name} word or expression",${roman} "example": "example sentence in ${language.name}", "example_translation": "what the example means in English"}, ... one object per entry, in the same order]}`;
 }

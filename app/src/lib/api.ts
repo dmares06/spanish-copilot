@@ -2,7 +2,7 @@
 import { Platform } from 'react-native';
 
 import { clearToken, loadToken, saveToken } from './session';
-import type { Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult } from './types';
+import type { Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult, Word } from './types';
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TIMEOUT_MS = 50_000;
@@ -76,6 +76,9 @@ export const api = {
     post<{ hints: Phrase[] }>('/v1/scenes/hints', { ...scene, history }).then((r) => r.hints),
 
   review: (scene: SceneRef, history: Turn[]) => post<Review>('/v1/scenes/review', { ...scene, history }),
+
+  vocabulary: (group: string, language: string, country: string) =>
+    post<{ words: Word[] }>('/v1/vocabulary', { group, language, country }).then((r) => r.words),
 
   /** Uploads a recording and returns what was said. */
   async transcribe(uri: string, language: string): Promise<string> {

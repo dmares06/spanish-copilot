@@ -108,6 +108,14 @@ export default function Home() {
         </Card>
       </View>
 
+      <Card style={styles.words} onPress={() => router.push('/words')} label="The 1,000 most useful words">
+        <Text style={styles.wordsEmoji}>📖</Text>
+        <View style={{ flex: 1 }}>
+          <Body style={styles.bold}>The 1,000 words</Body>
+          <Muted>The words people use most. Look them up, or pick a few and talk.</Muted>
+        </View>
+      </Card>
+
       <Card style={{ gap: space.sm }}>
         <H2>Got a real situation coming up?</H2>
         <TextInput
@@ -197,6 +205,8 @@ const styles = StyleSheet.create({
   duo: { flexDirection: 'row', gap: space.md },
   duoCard: { flex: 1, gap: space.xs },
   bold: { fontWeight: '800' },
+  words: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  wordsEmoji: { fontSize: 32 },
   input: { height: 50, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, fontSize: 16, color: color.ink },
   chips: { gap: space.sm, paddingHorizontal: space.lg },
   bleed: { marginHorizontal: -space.lg },

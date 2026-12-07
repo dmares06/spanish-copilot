@@ -2,11 +2,12 @@
 
 Learn a language by having the conversations you'll actually have. Pick a real situation (ordering dinner, a pharmacy, a lost passport), pick the country, and talk out loud with an AI playing the local person. Hints appear when you're stuck; afterwards a coach tells you what to say better.
 
-- **241 scenarios** in 12 categories, plus "describe your own situation"
+- **301 scenarios** in 17 categories, from first words to living abroad, plus "describe your own situation"
 - **20 languages, 55 countries**: the character speaks the way people do there
 - **Voice first**: speak, hear the reply, tap for meaning; typing is the fallback
 - **Mission, stars, XP, ranks, streak, scene of the day**
-- **Phrasebook with spaced review** and a say-it-out-loud check
+- **The 1,000 words**: a bank of the most useful words and expressions; look them up, quiz yourself, or pick up to five and have a conversation built around them
+- **Phrasebook with spaced review**, a say-it-out-loud check, and a quick quiz after each scene
 - **Daily reminder**; no account needed
 
 ## How it's built
@@ -21,15 +22,15 @@ api/        Cloudflare Worker (TypeScript, Hono): a small stateless API, free ti
   src/index.ts    routes and request validation
   src/prompts.ts  the role-play, hint and coaching prompts
   src/packs/      the scenario library (language-neutral, one JSON file per category)
-  src/catalog.ts  scenarios, languages, countries, levels
+  src/catalog.ts  scenarios, languages, countries, levels, the word bank (vocabulary.json)
   src/llm.ts      conversation model client      src/speech.ts  speech-recognition client
   src/access.ts   anonymous sessions, rate limits, daily allowances
-  migrations/     the database (D1): usage counters and cached scene openings
+  migrations/     the database (D1): usage counters and content generated once (scene openings, translated words)
 ```
 
 How a turn works: the app records you → `POST /v1/transcribe` (Whisper) → `POST /v1/scenes/turn` (the model answers in character and returns the reply, its translation, a correction if needed, which goals are done, and three hints) → the phone speaks the reply with its built-in voice. No conversation or recording is stored.
 
-Scenario text is written once in English. When a scene starts, the model localizes the character's name, opening line and cheat-sheet phrases for the chosen language and country; that result is cached, so each combination is generated once.
+Scenario text is written once in English. When a scene starts, the model localizes the character's name, opening line and cheat-sheet phrases for the chosen language and country; that result is cached, so each combination is generated once. The word bank works the same way: 1,000 entries in English, in 40 groups, each group translated once per language and country.
 
 **Identity and limits.** Each install gets an anonymous session token (no email, no password). It exists so limits apply per person: 30 requests a minute, 300 model calls a day per user, and a ceiling for everyone together (`GLOBAL_TURNS_PER_DAY`), which is the hard cap on what a day can cost. Progress and saved phrases live on the device.
 
@@ -82,4 +83,5 @@ Set a spending limit with OpenRouter and Groq as well.
 - The say-it check compares what speech recognition understood with the target phrase. It tells you whether you were understood, not how native you sound.
 - Voices are the phone's built-in ones. Quality varies by language; a server voice can be added later behind the same `say()` function.
 - Scenario and language content is AI-assisted and has not been reviewed by native speakers.
+- The word bank is one core list of high-frequency meanings translated into each language, not a separate corpus-derived frequency ranking per language.
 - Before a public launch, add App Attest so sessions can only be created by the real app.

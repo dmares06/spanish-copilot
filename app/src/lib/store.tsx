@@ -44,6 +44,7 @@ type Store = {
   state: AppState;
   ready: boolean;
   set: (patch: Partial<AppState>) => void;
+  earn: (xp: number) => void; // XP for practice outside a scene; counts toward the streak
   finishScene: (o: { scenarioId: string; stars: number; xp: number; isDaily: boolean }) => void;
   savePhrase: (phrase: Phrase) => void;
   removePhrase: (text: string) => void;
@@ -76,6 +77,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       state,
       ready,
       set: (patch) => setState((s) => ({ ...s, ...patch })),
+      earn: (xp) => setState((s) => ({ ...s, xp: s.xp + xp, streak: bumpStreak(s.streak) })),
 
       finishScene: ({ scenarioId, stars, xp, isDaily }) =>
         setState((s) => {

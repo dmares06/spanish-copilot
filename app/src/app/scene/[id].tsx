@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useMemo } from 'react';
 import { ActivityIndicator, Alert, Platform, StyleSheet, View } from 'react-native';
 
 import { useCatalog } from '@/lib/catalog';
 import { usePractice } from '@/lib/selectors';
-import type { Catalog } from '@/lib/types';
+import type { Catalog, Phrase } from '@/lib/types';
 import { Briefing } from '@/scene/Briefing';
 import { Conversation } from '@/scene/Conversation';
 import { Results } from '@/scene/Results';
@@ -21,11 +22,14 @@ export default function SceneScreen() {
 }
 
 function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) {
-  const params = useLocalSearchParams<{ id: string; custom?: string }>();
+  // `custom` is the learner's own situation; `words` is a JSON list of chosen words from the word bank.
+  const params = useLocalSearchParams<{ id: string; custom?: string; words?: string }>();
   const scenarioIndex = catalog.scenarios.findIndex((s) => s.id === params.id);
   const scenario = catalog.scenarios[scenarioIndex] ?? null;
   const custom = scenario ? '' : (params.custom ?? '').slice(0, 600);
-  const session = useScene({ scenario, custom, scenarioIndex, scenarioCount: catalog.scenarios.length, ...practice });
+  const words = useMemo(() => parseWords(params.words), [params.words]);
+  const session = useScene({ scenario, custom, words, scenarioIndex, scenarioCount: catalog.scenarios.length, ...practice });
+  const title = scenario?.title ?? (words.length ? 'Your words in action' : 'Your situation');
   const { phase, error, load, finish, messages } = session;
 
   const leave = () => {
@@ -47,7 +51,7 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
             <Body style={styles.name} numberOfLines={1}>
               {scenario?.avatar ?? '🙂'} {session.start?.name}
             </Body>
-            <Muted numberOfLines={1}>{scenario?.title ?? 'Your situation'}</Muted>
+            <Muted numberOfLines={1}>{title}</Muted>
           </View>
         )}
         {phase === 'talking' && <Button kind="ghost" title="Finish" onPress={finish} style={styles.finish} />}
@@ -65,11 +69,24 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
           )}
         </View>
       )}
-      {phase === 'briefing' && <Briefing session={session} scenario={scenario} custom={custom} country={practice.country} level={practice.level} />}
+      {phase === 'briefing' && <Briefing session={session} scenario={scenario} title={title} country={practice.country} level={practice.level} />}
       {phase === 'talking' && <Conversation session={session} language={practice.language} country={practice.country} level={practice.level} />}
       {phase === 'results' && <Results session={session} country={practice.country} level={practice.level} />}
     </Screen>
   );
+}
+
+/** Reads the `words` route parameter, ignoring anything malformed. */
+function parseWords(raw: string | undefined): Phrase[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? '[]');
+    return (Array.isArray(list) ? list : [])
+      .filter((w) => typeof w?.text === 'string' && typeof w?.translation === 'string')
+      .slice(0, 5)
+      .map((w) => ({ text: w.text, translation: w.translation }));
+  } catch {
+    return [];
+  }
 }
 
 const styles = StyleSheet.create({

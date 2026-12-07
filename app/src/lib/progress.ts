@@ -3,7 +3,7 @@
  * scheduling and the "say it" check. Pure functions, no imports, so they are easy to test.
  */
 
-export const XP = { goal: 10, finishPerDifficulty: 20, noHints: 10, daily: 50, custom: 20, review: 2 } as const;
+export const XP = { goal: 10, finishPerDifficulty: 20, noHints: 10, daily: 50, custom: 20, review: 2, quiz: 2 } as const;
 
 export const RANKS = [
   { name: 'Tourist', emoji: '🧳', xp: 0 },

@@ -1,17 +1,23 @@
 /** The scenario library, languages and levels. Scenario text is language-neutral English. */
 import languageList from './languages.json';
 import adventure from './packs/adventure.json';
+import business from './packs/business.json';
 import culture from './packs/culture.json';
 import dating from './packs/dating.json';
+import expat from './packs/expat.json';
+import family from './packs/family.json';
 import food from './packs/food.json';
 import health from './packs/health.json';
 import home from './packs/home.json';
 import shopping from './packs/shopping.json';
 import social from './packs/social.json';
+import sports from './packs/sports.json';
+import survival from './packs/survival.json';
 import transport from './packs/transport.json';
 import travel from './packs/travel.json';
 import tricky from './packs/tricky.json';
 import work from './packs/work.json';
+import vocabulary from './vocabulary.json';
 
 export type Scenario = {
   id: string;
@@ -29,11 +35,15 @@ export type Country = { id: string; name: string; flag: string; locale: string }
 export type Language = { code: string; name: string; native: string; script: string; note: string; countries: Country[] };
 export type Level = { id: string; name: string; speech_rate: number; style: string };
 
-const PACKS = [food, shopping, transport, travel, social, adventure, culture, home, health, dating, work, tricky];
+const PACKS = [survival, food, shopping, transport, travel, social, adventure, culture, sports, home, family, health, dating, work, business, expat, tricky];
 
 export const CATEGORIES = PACKS.map((p) => p.category);
 export const SCENARIOS: Scenario[] = PACKS.flatMap((p) => p.scenarios.map((s) => ({ ...s, category: p.category.id })));
 export const LANGUAGES: Language[] = languageList;
+
+/** The 1,000 most useful words and expressions, in English, in groups of 25. Translated on demand. */
+export type WordGroup = { id: string; name: string; emoji: string; words: string[] };
+export const VOCABULARY: WordGroup[] = vocabulary;
 
 export const LEVELS: Level[] = [
   {
@@ -65,4 +75,5 @@ export const CATALOG_JSON = JSON.stringify({
   scenarios: SCENARIOS.map(({ opening, ...rest }) => rest),
   languages: LANGUAGES.map(({ note, ...rest }) => rest),
   levels: LEVELS.map(({ style, ...rest }) => rest),
+  vocabulary: VOCABULARY,
 });

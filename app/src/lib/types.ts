@@ -19,21 +19,26 @@ export type Country = { id: string; name: string; flag: string; locale: string }
 export type Language = { code: string; name: string; native: string; script: string; countries: Country[] };
 export type Level = { id: string; name: string; speech_rate: number };
 
-export type Catalog = { categories: Category[]; scenarios: Scenario[]; languages: Language[]; levels: Level[] };
+/** A group of the core 1,000 words, in English. Translations are fetched per group. */
+export type WordGroup = { id: string; name: string; emoji: string; words: string[] };
+export type Word = Phrase & { example: string; example_translation: string };
+
+export type Catalog = { categories: Category[]; scenarios: Scenario[]; languages: Language[]; levels: Level[]; vocabulary: WordGroup[] };
 
 export type Turn = { role: 'user' | 'assistant'; content: string };
 
-/** What identifies a scene to the API. `custom` is the learner's own description. */
+/** What identifies a scene to the API. `custom` is the learner's own description; `words` are words they chose to practice. */
 export type SceneRef = {
   scenario_id: string;
   custom: string;
+  words: string[];
   language: string;
   country: string;
   level: string;
   name: string;
 };
 
-export type SceneStart = { name: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
+export type SceneStart = { name: string; setting?: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
 export type TurnResult = { reply: Phrase; correction: string | null; goals_done: number[]; hints: Phrase[]; done: boolean };
 export type Review = {
   summary: string;

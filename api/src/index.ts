@@ -8,6 +8,7 @@
  *   POST /v1/scenes/turn      the learner said something; the character answers
  *   POST /v1/scenes/hints     what the learner could say next
  *   POST /v1/scenes/review    coaching summary after the scene
+ *   POST /v1/vocabulary       one group of the core 1,000 words, translated
  *   POST /v1/transcribe       speech recording -> text
  *
  * No conversation is stored: the app sends the conversation so far with each request.
@@ -18,29 +19,34 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
 import { createSession, forgetOldUsage, requireUser, useTurn } from './access';
-import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS } from './catalog';
+import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalog';
 import { fail } from './errors';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
-import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, type Scene } from './prompts';
+import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
 
 const SCENARIO_BY_ID = new Map(SCENARIOS.map((s) => [s.id, s]));
 const LANGUAGE_BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
+const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
 // ── Requests ─────────────────────────────────────────────────────────────────
+const SAFE_IN_PROMPT = /^[^\n\r"{}<>]*$/; // short client-supplied strings that are placed inside prompts
+
 const SceneRequest = z.object({
   scenario_id: z.string().max(40), // a catalog id, or "custom"
   custom: z.string().max(600).default(''), // the learner's own situation
   language: z.string().max(8),
   country: z.string().max(4).default(''),
   level: z.string().max(20).default('beginner'),
-  name: z.string().max(40).regex(/^[^\n\r"{}<>]*$/).default(''), // character name from /start
+  name: z.string().max(40).regex(SAFE_IN_PROMPT).default(''), // character name from /start
+  words: z.array(z.string().trim().min(1).max(60).regex(SAFE_IN_PROMPT)).max(5).default([]), // words to practice
   history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(2000) })).max(80).default([]),
 });
 const TurnRequest = SceneRequest.extend({
   text: z.string().trim().min(1).max(1000),
   goals_done: z.array(z.number().int()).max(20).default([]),
 });
+const VocabularyRequest = z.object({ group: z.string().max(40), language: z.string().max(8), country: z.string().max(4).default('') });
 type SceneRequest = z.infer<typeof SceneRequest>;
 
 async function read<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
@@ -54,13 +60,14 @@ function sceneFrom(req: SceneRequest): Scene {
   const scenario = req.scenario_id === 'custom' ? null : SCENARIO_BY_ID.get(req.scenario_id);
   if (scenario === undefined) fail(404, 'Unknown scenario.');
   const custom = req.custom.trim();
-  if (!scenario && !custom) fail(400, 'Describe the situation you want to practice.');
+  const words = scenario ? [] : req.words;
+  if (!scenario && !custom && !words.length) fail(400, 'Describe the situation you want to practice.');
   const language = LANGUAGE_BY_CODE.get(req.language);
   if (!language) fail(404, 'Unknown language.');
   const country = language.countries.find((c) => c.id === req.country) ?? language.countries[0];
   const level = LEVELS.find((l) => l.id === req.level) ?? LEVELS[0];
   const name = req.name.trim() || (scenario ? scenario.character.split(',')[0] : 'your conversation partner');
-  return { scenario, custom, language, country, level, name };
+  return { scenario, custom, words, language, country, level, name };
 }
 
 const transcript = (history: SceneRequest['history']) =>
@@ -87,7 +94,7 @@ app.notFound((c) => c.json({ detail: 'Not found.' }, 404));
 app.get('/health', (c) => c.json({ status: 'ok' }));
 
 app.get('/v1/catalog', (c) =>
-  c.body(CATALOG_JSON, 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }),
+  c.body(CATALOG_JSON, 200, { ...JSON_HEADERS, 'Cache-Control': 'public, max-age=3600' }),
 );
 
 app.post('/v1/session', async (c) => {
@@ -106,10 +113,10 @@ app.post('/v1/scenes/start', async (c) => {
   const scene = sceneFrom(req);
 
   // Openings for catalog scenes are the same for everyone, so they are generated once and reused.
-  const key = scene.scenario && [scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
+  const key = scene.scenario && ['start', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
   if (key) {
-    const cached = await c.env.DB.prepare('select value from scene_starts where key = ?').bind(key).first<string>('value');
-    if (cached) return c.body(cached, 200, { 'Content-Type': 'application/json; charset=utf-8' });
+    const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
+    if (cached) return c.body(cached, 200, JSON_HEADERS);
   }
 
   await useTurn(c.env, c.get('user'));
@@ -119,12 +126,13 @@ app.post('/v1/scenes/start', async (c) => {
 
   const result = JSON.stringify({
     name: text(data.name, 40) || scene.name,
+    setting: text(data.setting, 300) || undefined, // only for scenes built from chosen words
     opening,
     hints: phrases(data.hints, 3),
     phrases: phrases(data.phrases, 6),
   });
-  if (key) c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into scene_starts (key, value) values (?, ?)').bind(key, result).run());
-  return c.body(result, 200, { 'Content-Type': 'application/json; charset=utf-8' });
+  if (key) c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
+  return c.body(result, 200, JSON_HEADERS);
 });
 
 app.post('/v1/scenes/turn', async (c) => {
@@ -181,6 +189,36 @@ app.post('/v1/scenes/review', async (c) => {
     .slice(0, 3)
     .map((i) => ({ said: text(i.said, 300), better: text(i.better, 300), why: text(i.why, 300) }));
   return c.json({ summary: text(data.summary), went_well: strings(data.went_well, 3), improve, phrases: phrases(data.phrases, 4) });
+});
+
+app.post('/v1/vocabulary', async (c) => {
+  const req = await read(c.req.raw, VocabularyRequest);
+  const group = VOCABULARY.find((g) => g.id === req.group);
+  const language = LANGUAGE_BY_CODE.get(req.language);
+  if (!group || !language) fail(404, 'Unknown word group or language.');
+  const country = language.countries.find((x) => x.id === req.country) ?? language.countries[0];
+
+  // Each group is translated once per language and country, then reused by everyone.
+  const key = ['vocab', group.id, language.code, country.id].join(':');
+  const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
+  if (cached) return c.body(cached, 200, JSON_HEADERS);
+
+  await useTurn(c.env, c.get('user'));
+  const data = parseObject(await complete(c.env, vocabularyPrompt(group, language, country), [{ role: 'user', content: 'Begin.' }], 3000));
+  const items: unknown[] = Array.isArray(data?.words) ? data.words : [];
+  const byEntry = new Map(items.filter((i) => i && typeof i === 'object').map((i: any) => [text(i.en).toLowerCase(), i]));
+
+  // The English side is ours, not the model's, so a mistranscribed entry can't mislabel a word.
+  const words = group.words.flatMap((entry) => {
+    const item = byEntry.get(entry.toLowerCase());
+    const [word] = phrases([{ text: item?.text, translation: entry, romanization: item?.romanization }], 1);
+    return word ? [{ ...word, example: text(item.example, 200), example_translation: text(item.example_translation, 200) }] : [];
+  });
+  if (words.length < group.words.length * 0.8) fail(502, "Couldn't load these words. Try again.");
+
+  const result = JSON.stringify({ words });
+  c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
+  return c.body(result, 200, JSON_HEADERS);
 });
 
 app.post('/v1/transcribe', async (c) => {

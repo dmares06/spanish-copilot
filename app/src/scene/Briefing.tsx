@@ -7,18 +7,18 @@ import { color, space } from '@/ui/theme';
 
 import type { SceneSession } from './useScene';
 
-type Props = { session: SceneSession; scenario: Scenario | null; custom: string; country: Country; level: Level };
+type Props = { session: SceneSession; scenario: Scenario | null; title: string; country: Country; level: Level };
 
 /** Before the conversation: where you are, who you'll talk to, what to get done, phrases to lean on. */
-export function Briefing({ session, scenario, custom, country, level }: Props) {
-  const { start, goals, begin } = session;
+export function Briefing({ session, scenario, title, country, level }: Props) {
+  const { start, custom, goals, begin } = session;
   if (!start) return null;
 
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.emoji}>{scenario?.emoji ?? '✨'}</Text>
-        <H1>{scenario?.title ?? 'Your situation'}</H1>
+        <H1>{title}</H1>
         <Muted style={styles.where}>
           {country.flag} {country.name} · {level.name}
         </Muted>
