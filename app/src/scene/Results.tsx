@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
@@ -13,7 +13,9 @@ import type { SceneSession } from './useScene';
 const HEADLINE = ['Good start', 'Nice work', 'Well done!', 'Nailed it!'];
 
 /** After the conversation: stars, XP, and honest coaching on what was said. */
-export function Results({ session, country, level }: { session: SceneSession; country: Country; level: Level }) {
+type Props = { session: SceneSession; title: string; languageName: string; country: Country; level: Level };
+
+export function Results({ session, title, languageName, country, level }: Props) {
   const { outcome, review, start, goals, goalsDone, error, begin } = session;
   const [quizzing, setQuizzing] = useState(false);
   // The quiz draws on the phrases this scene taught: the cheat sheet plus the coach's picks.
@@ -26,6 +28,12 @@ export function Results({ session, country, level }: { session: SceneSession; co
     Animated.spring(pop, { toValue: 1, friction: 5, useNativeDriver: true }).start();
   }, [pop]);
   if (!outcome) return null;
+
+  const share = () => {
+    const stars = '★'.repeat(outcome.stars) + '☆'.repeat(3 - outcome.stars);
+    const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with Copiloto.`;
+    Share.share({ message }).catch(() => {}); // dismissed, or sharing isn't available here
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -40,6 +48,7 @@ export function Results({ session, country, level }: { session: SceneSession; co
           </Text>
           <H1>{HEADLINE[outcome.stars]}</H1>
           <Text style={styles.xp}>+{outcome.xp} XP</Text>
+          {outcome.stars > 0 && <Button title="Share" kind="ghost" onPress={share} style={styles.share} />}
         </Animated.View>
 
         {goals.length > 0 && (
@@ -121,6 +130,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', gap: space.xs, paddingVertical: space.md },
   stars: { fontSize: 56, letterSpacing: 4 },
   xp: { fontSize: 20, fontWeight: '800', color: color.brand },
+  share: { minHeight: 40 },
   card: { gap: space.sm },
   loading: { alignItems: 'center', gap: space.sm, padding: space.lg },
   fix: { gap: 2, paddingVertical: space.xs },

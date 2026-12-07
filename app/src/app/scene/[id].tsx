@@ -71,7 +71,7 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
       )}
       {phase === 'briefing' && <Briefing session={session} scenario={scenario} title={title} country={practice.country} level={practice.level} />}
       {phase === 'talking' && <Conversation session={session} language={practice.language} country={practice.country} level={practice.level} />}
-      {phase === 'results' && <Results session={session} country={practice.country} level={practice.level} />}
+      {phase === 'results' && <Results session={session} title={title} languageName={practice.language.name} country={practice.country} level={practice.level} />}
     </Screen>
   );
 }
