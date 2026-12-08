@@ -26,8 +26,6 @@ export type AppState = {
   dailyDone: string; // the last day the daily scene was completed
   reminderHour: number | null;
   voice: string; // 'auto' (match the character), a voice id, or 'phone' (the phone's built-in voice)
-  voiceLeft: number | null; // natural-voice replies left in `voiceMonth`, once the server has said
-  voiceMonth: string;
 };
 
 const INITIAL: AppState = {
@@ -42,8 +40,6 @@ const INITIAL: AppState = {
   dailyDone: '',
   reminderHour: null,
   voice: 'auto',
-  voiceLeft: null,
-  voiceMonth: '',
 };
 
 type Store = {

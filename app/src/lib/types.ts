@@ -48,3 +48,6 @@ export type Review = {
   improve: { said: string; better: string; why: string }[];
   phrases: Phrase[];
 };
+
+/** The learner's plan. `scenes_left` is today's free conversations (null on the paid plan); `voice_left` is natural-voice replies. */
+export type Account = { payments: boolean; pro: boolean; pro_until: string | null; scenes_left: number | null; voice_left: number };

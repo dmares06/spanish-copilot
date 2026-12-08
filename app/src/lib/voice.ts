@@ -16,7 +16,12 @@ const RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16_000, number
 let line = 0; // the latest thing asked to be said; anything older must stay silent
 let playing: { player: AudioPlayer; discard: () => void } | null = null;
 
-/** Runs `onDone` once: when `finish` is called, or after `wait` ms if the device never reports the end. */
+let forget = () => {}; // drops the callback of whatever is being said now
+
+/**
+ * Runs `onDone` once: when `finish` is called, or after `wait` ms if the device never reports the end.
+ * If speech is stopped first, `onDone` never runs.
+ */
 function once(onDone: (() => void) | undefined, wait: number) {
   let pending = onDone;
   const finish = () => {
@@ -25,11 +30,16 @@ function once(onDone: (() => void) | undefined, wait: number) {
     pending = undefined;
   };
   const timer = setTimeout(finish, wait);
+  forget = () => {
+    clearTimeout(timer);
+    pending = undefined;
+  };
   return finish;
 }
 
 export function stopSpeaking() {
   line++;
+  forget();
   Speech.stop();
   playing?.player.remove();
   playing?.discard();

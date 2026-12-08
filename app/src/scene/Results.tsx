@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Animated, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
+import { APP_NAME } from '@/lib/app';
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
@@ -23,7 +24,7 @@ export function Results({ session, title, languageName, country, level }: Props)
     const all = [...(start?.phrases ?? []), ...(review?.phrases ?? [])];
     return all.filter((p, i) => p.translation && all.findIndex((q) => q.text === p.text) === i);
   }, [start, review]);
-  const pop = useRef(new Animated.Value(0)).current;
+  const [pop] = useState(() => new Animated.Value(0));
   useEffect(() => {
     Animated.spring(pop, { toValue: 1, friction: 5, useNativeDriver: true }).start();
   }, [pop]);
@@ -31,7 +32,7 @@ export function Results({ session, title, languageName, country, level }: Props)
 
   const share = () => {
     const stars = '★'.repeat(outcome.stars) + '☆'.repeat(3 - outcome.stars);
-    const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with Copiloto.`;
+    const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with ${APP_NAME}.`;
     Share.share({ message }).catch(() => {}); // dismissed, or sharing isn't available here
   };
 

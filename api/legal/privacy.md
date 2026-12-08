@@ -1,0 +1,53 @@
+# Privacy Policy
+
+Effective {{DATE}}
+
+{{APP}} is a language-practice app operated by {{ENTITY}} ("we"). This policy explains what the app handles, why, and who helps us process it. The short version: there are no accounts, we don't know who you are, and we don't keep your conversations.
+
+## What we handle
+
+- **Your voice, while you practice.** When you speak, the recording is sent to our server and on to a speech-recognition provider to be turned into text. We do not store recordings.
+- **Your conversation.** The text of the current conversation, and any situation you describe yourself, is sent to an AI model provider to produce the other person's reply, hints and coaching. We do not store conversations.
+- **The other person's lines.** The text of each reply is sent to a voice provider to be read aloud. We do not store the audio.
+- **A random identifier for your install.** It lets usage limits and purchases apply to you. It is not linked to your name, email address, advertising identifier or contacts.
+- **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically.
+- **Purchases.** If you buy a plan, Apple processes the payment. We receive which product was bought and when, linked to the random identifier. We never see your card or Apple account details.
+- **Your progress.** Language, level, points, streak, stars and saved phrases stay on your device only.
+
+We do not collect your name, email address, location, contacts or photos. There are no ads and no tracking across other apps or websites. We do not sell personal data.
+
+## AI services
+
+{{APP}} works by sending your speech and messages to AI services. The app asks for your agreement before the first conversation. Please do not say or type sensitive personal information in a practice conversation.
+
+## Who processes data for us
+
+- **Cloudflare** hosts our server and database.
+- **OpenRouter**, and the AI model provider it routes to, generate the conversation.
+- **Groq** turns speech into text.
+- **ElevenLabs** turns text into speech.
+- **RevenueCat** and **Apple** handle purchases.
+
+They process data only to provide these services, under their own terms and privacy policies, and may process it in the United States and other countries.
+
+## How long we keep things
+
+Recordings, conversations and audio are processed to answer a request and not stored by us. Our providers may keep limited records for a short time for security and abuse prevention, as their policies describe. Usage counts are deleted within about a month. Purchase records are kept while your plan is active and as long as the law requires.
+
+## Your choices
+
+- **Delete your data.** In the app, open Settings and choose "Delete my data". This erases everything on your device and the purchase records tied to your install on our server, and gives your install a new random identifier. The remaining usage counts hold nothing but the old identifier and are deleted automatically. Purchases remain with your Apple account and can be restored.
+- **Microphone.** You can turn off microphone access in your phone's settings and type instead.
+- **Your rights.** Depending on where you live, you may have the right to access, correct, delete or object to the processing of your personal data. Contact us and we will help. Because we don't know who you are, we may ask for the identifier shown in the app's settings.
+
+## Children
+
+{{APP}} is not directed to children under 13, and we do not knowingly collect personal data from them.
+
+## Changes
+
+If this policy changes in a way that matters, we will update the date above and tell you in the app.
+
+## Contact
+
+{{EMAIL}}

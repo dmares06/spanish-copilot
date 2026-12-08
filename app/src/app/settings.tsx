@@ -1,15 +1,15 @@
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useAccount } from '@/lib/account';
+import { api } from '@/lib/api';
+import { APP_NAME, APP_VERSION, openPrivacy, openSubscriptions, openSupport, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
-import { dayKey } from '@/lib/progress';
 import { setDailyReminder } from '@/lib/reminders';
-import { clearToken } from '@/lib/session';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
-import { Body, Button, Card, Chip, H1, IconButton, Label, Muted, Notice, Screen } from '@/ui/kit';
+import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Notice, Screen } from '@/ui/kit';
 import { space } from '@/ui/theme';
 
 const REMINDER_HOURS = [8, 12, 18, 20];
@@ -20,33 +20,42 @@ export default function Settings() {
   const { state, set, reset } = useStore();
   const practice = usePractice();
   const { catalog } = useCatalog();
+  const { account, refresh } = useAccount();
   const [note, setNote] = useState<string | null>(null);
 
   const remind = async (hour: number | null) => {
     const ok = await setDailyReminder(hour);
     if (ok) set({ reminderHour: hour });
-    else setNote('Notifications are turned off for Copiloto. Turn them on in your phone settings.');
+    else setNote(`Notifications are turned off for ${APP_NAME}. Turn them on in your phone settings.`);
   };
 
   /** What to say about the natural voice. Nothing until the learner is close to this month's allowance. */
   const voiceNote = () => {
     if (practice && !practice.language.natural_voice) return `Natural voices aren't available in ${practice.language.name} yet, so your phone's voice is used.`;
-    if (state.voice === 'phone' || state.voiceLeft === null || state.voiceMonth !== dayKey().slice(0, 7)) return null;
-    if (state.voiceLeft === 0) return "This month's natural voice is used up. Conversations continue with your phone's voice until next month.";
-    const conversations = Math.ceil(state.voiceLeft / REPLIES_PER_CONVERSATION);
+    if (state.voice === 'phone' || !account) return null;
+    if (account.voice_left === 0) return "This month's natural voice is used up. Conversations continue with your phone's voice.";
+    const conversations = Math.ceil(account.voice_left / REPLIES_PER_CONVERSATION);
     return conversations <= 10 ? `About ${conversations} conversation${conversations === 1 ? '' : 's'} of natural voice left this month.` : null;
   };
   const voiceStatus = voiceNote();
 
+  const planLine = () => {
+    if (!account) return '…';
+    if (!account.pro) return 'Free plan · one conversation a day';
+    return account.pro_until ? `Full plan · to ${new Date(account.pro_until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Full plan';
+  };
+
   const eraseEverything = async () => {
     await setDailyReminder(null);
-    await clearToken();
+    await api.deleteAccount();
     await reset();
+    refresh();
     router.replace('/onboarding');
   };
 
   const confirmErase = () => {
-    const message = 'This permanently deletes your progress and saved phrases from this device. It cannot be undone.';
+    const message =
+      'This permanently deletes your progress and saved phrases from this device, and your usage records from our server. It cannot be undone. A subscription is not cancelled by this: manage it in your Apple account.';
     if (Platform.OS === 'web') return void (window.confirm(message) && eraseEverything());
     Alert.alert('Delete everything?', message, [
       { text: 'Cancel', style: 'cancel' },
@@ -70,6 +79,15 @@ export default function Settings() {
           </Body>
           <Muted>Tap to change. Your progress in each language is kept.</Muted>
         </Card>
+
+        {account?.payments && (
+          <Card style={styles.card} onPress={() => router.push('/upgrade')} label="Your plan">
+            <Label>Plan</Label>
+            <Body style={styles.bold}>{planLine()}</Body>
+            <Muted>{account.pro ? 'Tap for details, or to add natural-voice conversations.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
+          </Card>
+        )}
+        {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={openSubscriptions} />}
 
         <Card style={styles.card}>
           <Label>Voice</Label>
@@ -98,13 +116,22 @@ export default function Settings() {
         <Card style={styles.card}>
           <Label>Your data</Label>
           <Muted>
-            Recordings are sent to be transcribed and are not stored. Conversations are not stored; the other person's lines are sent to a voice service to be read aloud. Your progress and saved phrases are kept only on
+            What you say and type is sent to AI services to run the conversation, and is not stored. Your progress and saved phrases are kept only on
             this device. There is no account.
           </Muted>
           <Button title="Delete my data" kind="danger" onPress={confirmErase} />
         </Card>
 
-        <Muted style={styles.version}>Copiloto {Constants.expoConfig?.version}</Muted>
+        <Links
+          items={[
+            { title: 'Help', onPress: openSupport },
+            { title: 'Terms', onPress: openTerms },
+            { title: 'Privacy', onPress: openPrivacy },
+          ]}
+        />
+        <Muted style={styles.version}>
+          {APP_NAME} {APP_VERSION}
+        </Muted>
       </ScrollView>
     </Screen>
   );

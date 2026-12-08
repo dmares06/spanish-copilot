@@ -14,8 +14,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(() => {
-    setError(null);
+  const fetchCatalog = useCallback(() => {
     api
       .catalog()
       .then((fresh) => {
@@ -30,8 +29,9 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY)
       .then((raw) => raw && setCatalog((current) => current ?? JSON.parse(raw)))
       .catch(() => {});
-    reload();
-  }, [reload]);
+    fetchCatalog();
+  }, [fetchCatalog]);
+  const reload = useCallback(() => (setError(null), fetchCatalog()), [fetchCatalog]);
 
   return <CatalogContext.Provider value={{ catalog, error, reload }}>{children}</CatalogContext.Provider>;
 }

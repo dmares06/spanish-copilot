@@ -2,6 +2,7 @@ import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { useAccount } from '@/lib/account';
 import { useCatalog } from '@/lib/catalog';
 import { currentStreak, dailyIndex, dayKey, isDue, rankFor } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
@@ -16,6 +17,7 @@ export default function Home() {
   const { catalog, error, reload } = useCatalog();
   const { state, ready } = useStore();
   const practice = usePractice();
+  const { account } = useAccount();
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [custom, setCustom] = useState('');
@@ -67,6 +69,16 @@ export default function Home() {
           <Text style={styles.pillText}>🔥 {streak}</Text>
         </View>
       </View>
+
+      {account && !account.pro && (
+        <Card style={styles.free} onPress={() => router.push('/upgrade')} label="Free plan. See plans">
+          <View style={{ flex: 1 }}>
+            <Body style={styles.bold}>{account.scenes_left ? 'Free plan · 1 conversation today' : "Today's free conversation is used"}</Body>
+            <Muted>{account.scenes_left ? 'Go further with natural voices and all-day practice.' : 'Come back tomorrow, or keep going now.'}</Muted>
+          </View>
+          <Text style={styles.freeAction}>See plans</Text>
+        </Card>
+      )}
 
       <Card style={styles.rank}>
         <View style={styles.row}>
@@ -196,6 +208,8 @@ const styles = StyleSheet.create({
   pillText: { fontSize: 15, fontWeight: '800', color: color.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   rank: { gap: space.md },
+  free: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: color.brandSoft, shadowOpacity: 0, elevation: 0 },
+  freeAction: { fontSize: 14, fontWeight: '800', color: color.brand },
   rankEmoji: { fontSize: 36 },
   xp: { fontSize: 17, fontWeight: '800', color: color.brand },
   daily: { gap: space.md },

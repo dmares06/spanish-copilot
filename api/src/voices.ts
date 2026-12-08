@@ -31,7 +31,7 @@ export async function speak(env: Env, text: string, voice: Voice, languageCode: 
     fail(502, 'Could not reach the voice service.');
   }
   if (!response.ok || !response.body) {
-    console.error(`TTS error ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    console.error(`TTS error ${response.status}`); // the body can echo what the learner said, so it is not logged
     fail(502, 'The voice service is unavailable.');
   }
   return response.body;

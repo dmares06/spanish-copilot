@@ -2,10 +2,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { APP_NAME, openPrivacy, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
 import { useStore } from '@/lib/store';
 import type { Language } from '@/lib/types';
-import { Body, Button, Card, H1, Muted, Notice, Screen } from '@/ui/kit';
+import { Body, Button, Card, H1, Links, Muted, Notice, Screen } from '@/ui/kit';
 import { color, space } from '@/ui/theme';
 
 const LEVEL_BLURB: Record<string, string> = {
@@ -14,12 +15,16 @@ const LEVEL_BLURB: Record<string, string> = {
   advanced: 'Talk to me like a local, slang and all.',
 };
 
-/** Pick a language, then where you're going, then your level. Also used to change them later. */
+/**
+ * Pick a language, then where you're going, then your level. Also used to change them later.
+ * The first time through, it ends by asking for agreement to how the app uses AI services.
+ */
 export default function Onboarding() {
   const { catalog, error, reload } = useCatalog();
   const { state, set } = useStore();
   const [language, setLanguage] = useState<Language | null>(null);
   const [country, setCountry] = useState<string | null>(null);
+  const [level, setLevel] = useState<string | null>(null);
 
   if (!catalog) {
     return (
@@ -29,10 +34,12 @@ export default function Onboarding() {
     );
   }
 
-  const finish = (level: string) => {
-    set({ language: language!.code, country: country!, level, onboarded: true });
+  const finish = (chosen: string) => {
+    set({ language: language!.code, country: country!, level: chosen, onboarded: true });
     router.replace('/');
   };
+  // People who already agreed are done once they pick a level.
+  const pickLevel = (id: string) => (state.onboarded ? finish(id) : setLevel(id));
 
   const pickLanguage = (l: Language) => {
     setLanguage(l);
@@ -40,12 +47,16 @@ export default function Onboarding() {
   };
 
   const back = () => {
-    if (country && language!.countries.length > 1) setCountry(null);
-    else if (language) (setLanguage(null), setCountry(null));
+    if (level) setLevel(null);
+    else if (country && language!.countries.length > 1) setCountry(null);
+    else if (language) {
+      setLanguage(null);
+      setCountry(null);
+    }
     else router.back();
   };
 
-  const step = !language ? 0 : !country ? 1 : 2;
+  const step = !language ? 0 : !country ? 1 : !level ? 2 : 3;
 
   return (
     <Screen>
@@ -89,12 +100,34 @@ export default function Onboarding() {
             <Muted style={styles.sub}>You can change this any time.</Muted>
             <View style={{ gap: space.md }}>
               {catalog.levels.map((l) => (
-                <Card key={l.id} onPress={() => finish(l.id)} label={l.name}>
+                <Card key={l.id} onPress={() => pickLevel(l.id)} label={l.name}>
                   <Body style={styles.bold}>{l.name}</Body>
                   <Muted>{LEVEL_BLURB[l.id] ?? ''}</Muted>
                 </Card>
               ))}
             </View>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <H1>Before you start</H1>
+            <Muted style={styles.sub}>{APP_NAME} uses AI to play the people you talk to.</Muted>
+            <Card style={styles.consent}>
+              <Body>
+                <Body style={styles.bold}>What you say and type is sent to AI services</Body> to understand your speech, write the replies and read them aloud.
+              </Body>
+              <Body>Nothing is linked to your name. There is no account, and conversations are not stored.</Body>
+              <Body>AI can make mistakes. Please don't share sensitive personal information in a conversation.</Body>
+            </Card>
+            <Button title="Agree and start" onPress={() => finish(level!)} style={styles.agree} />
+            <Muted style={styles.legal}>By continuing you agree to the Terms of Use and Privacy Policy.</Muted>
+            <Links
+              items={[
+                { title: 'Terms of Use', onPress: openTerms },
+                { title: 'Privacy Policy', onPress: openPrivacy },
+              ]}
+            />
           </>
         )}
       </ScrollView>
@@ -111,4 +144,7 @@ const styles = StyleSheet.create({
   tile: { width: '47.5%', flexGrow: 1, gap: 2 },
   flag: { fontSize: 34, marginBottom: space.xs },
   bold: { fontWeight: '800' },
+  consent: { gap: space.md },
+  agree: { marginTop: space.xl },
+  legal: { textAlign: 'center', marginVertical: space.md },
 });

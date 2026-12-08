@@ -110,15 +110,30 @@ export function ProgressBar({ value, tone = color.brand }: { value: number; tone
   );
 }
 
-export function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
+/** A short message about something that went wrong or changed, with at most one thing to do about it. */
+export function Notice({ text, onRetry, action }: { text: string; onRetry?: () => void; action?: { title: string; onPress: () => void } }) {
+  const button = action ?? (onRetry && { title: 'Retry', onPress: onRetry });
   return (
     <View style={styles.notice} accessibilityRole="alert">
       <Text style={styles.noticeText}>{text}</Text>
-      {onRetry && (
-        <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={8}>
-          <Text style={[styles.noticeText, { fontWeight: '800' }]}>Retry</Text>
+      {button && (
+        <Pressable accessibilityRole="button" onPress={button.onPress} hitSlop={8}>
+          <Text style={[styles.noticeText, styles.noticeAction]}>{button.title}</Text>
         </Pressable>
       )}
+    </View>
+  );
+}
+
+/** A line of small tappable links, e.g. "Terms · Privacy". */
+export function Links({ items }: { items: { title: string; onPress: () => void }[] }) {
+  return (
+    <View style={styles.links}>
+      {items.map((item) => (
+        <Pressable key={item.title} accessibilityRole="link" onPress={item.onPress} hitSlop={10}>
+          <Text style={styles.link}>{item.title}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -149,5 +164,8 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, backgroundColor: color.line, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
   notice: { flexDirection: 'row', gap: space.md, alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.warnSoft, borderRadius: radius.md, padding: space.md },
-  noticeText: { color: color.warn, fontSize: 14, flexShrink: 1 },
+  noticeText: { color: color.warn, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  noticeAction: { fontWeight: '800', flexShrink: 0 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: space.xl, rowGap: space.sm },
+  link: { fontSize: 14, fontWeight: '700', color: color.muted, textDecorationLine: 'underline' },
 });

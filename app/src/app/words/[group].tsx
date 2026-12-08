@@ -26,15 +26,15 @@ export default function WordGroupScreen() {
 
   const languageCode = practice?.language.code;
   const countryId = practice?.country.id;
-  const load = useCallback(() => {
+  const fetchWords = useCallback(() => {
     if (!groupId || !languageCode || !countryId) return;
-    setError(null);
     api
       .vocabulary(groupId, languageCode, countryId)
       .then(setWords)
       .catch((e: Error) => setError(e.message));
   }, [groupId, languageCode, countryId]);
-  useEffect(load, [load]);
+  useEffect(fetchWords, [fetchWords]);
+  const load = () => (setError(null), fetchWords());
 
   if (!group || !practice) return null;
 

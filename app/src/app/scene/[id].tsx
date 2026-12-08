@@ -9,7 +9,7 @@ import { Briefing } from '@/scene/Briefing';
 import { Conversation } from '@/scene/Conversation';
 import { Results } from '@/scene/Results';
 import { useScene } from '@/scene/useScene';
-import { Body, Button, IconButton, Muted, Notice, Screen } from '@/ui/kit';
+import { Body, Button, H2, IconButton, Muted, Notice, Screen } from '@/ui/kit';
 import { color, space } from '@/ui/theme';
 
 type Practice = NonNullable<ReturnType<typeof usePractice>>;
@@ -30,7 +30,7 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
   const words = useMemo(() => parseWords(params.words), [params.words]);
   const session = useScene({ scenario, custom, words, scenarioIndex, scenarioCount: catalog.scenarios.length, ...practice });
   const title = scenario?.title ?? (words.length ? 'Your words in action' : 'Your situation');
-  const { phase, error, load, finish, messages } = session;
+  const { phase, error, needsUpgrade, load, finish, messages } = session;
 
   const leave = () => {
     const spoke = messages.some((m) => m.role === 'user');
@@ -59,7 +59,15 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
 
       {phase === 'loading' && (
         <View style={styles.center}>
-          {error ? (
+          {error && needsUpgrade ? (
+            <View style={styles.limit}>
+              <Body style={styles.limitEmoji}>🌙</Body>
+              <H2 style={styles.centered}>That's today's free practice</H2>
+              <Muted style={styles.centered}>{error}</Muted>
+              <Button title="See plans" onPress={() => router.replace('/upgrade')} style={styles.wide} />
+              <Button title="Back" kind="ghost" onPress={() => router.back()} style={styles.wide} />
+            </View>
+          ) : error ? (
             <Notice text={error} onRetry={load} />
           ) : (
             <>
@@ -95,4 +103,8 @@ const styles = StyleSheet.create({
   who: { flex: 1 },
   name: { fontWeight: '800' },
   finish: { paddingHorizontal: space.sm, minHeight: 44 },
+  limit: { alignSelf: 'stretch', alignItems: 'center', gap: space.md },
+  limitEmoji: { fontSize: 48, lineHeight: 60 },
+  centered: { textAlign: 'center' },
+  wide: { alignSelf: 'stretch' },
 });

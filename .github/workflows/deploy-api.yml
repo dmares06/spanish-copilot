@@ -1,0 +1,61 @@
+# Deploys the API to Cloudflare. Run it by hand: Actions > Deploy API > Run workflow.
+#
+# Repository secrets it reads (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   required
+#   SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY, TTS_API_KEY, REVENUECAT_API_KEY
+#     each is copied to the Worker when it is set here; leave one out to keep the Worker's current value
+name: Deploy API
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Find or create the database
+        run: |
+          find_id() { npx wrangler d1 list --json | jq -r '.[] | select(.name == "copiloto") | .uuid'; }
+          id=$(find_id)
+          if [ -z "$id" ]; then npx wrangler d1 create copiloto; id=$(find_id); fi
+          test -n "$id"
+          sed -i "s/\"database_name\": \"copiloto\"/\"database_name\": \"copiloto\", \"database_id\": \"$id\"/" wrangler.jsonc
+
+      - name: Update the database
+        run: npx wrangler d1 migrations apply copiloto --remote
+
+      - name: Deploy
+        run: npx wrangler deploy
+
+      - name: Copy secrets to the Worker
+        env:
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          STT_API_KEY: ${{ secrets.STT_API_KEY }}
+          TTS_API_KEY: ${{ secrets.TTS_API_KEY }}
+          REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
+        run: |
+          for name in SESSION_SECRET OPENROUTER_API_KEY STT_API_KEY TTS_API_KEY REVENUECAT_API_KEY; do
+            value="${!name}"
+            if [ -n "$value" ]; then printf '%s' "$value" | npx wrangler secret put "$name"; fi
+          done

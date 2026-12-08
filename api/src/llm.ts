@@ -37,7 +37,7 @@ export async function complete(env: Env, system: string, messages: Message[], ma
 
   if (!response.ok) {
     // Details (bad key, no credits) belong in the server log, not in the app.
-    console.error(`LLM error ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    console.error(`LLM error ${response.status}`); // the body can echo what the learner said, so it is not logged
     fail(502, 'The conversation service is unavailable. Try again in a moment.');
   }
   const body = (await response.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;

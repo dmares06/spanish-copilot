@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
 
+  // The legal texts in legal/ are bundled as text and served at /privacy and /terms.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+
   // Usage counters and the cache of scene openings.
   "d1_databases": [{ "binding": "DB", "database_name": "copiloto", "migrations_dir": "migrations" }],
 
@@ -17,18 +20,52 @@
   // Clears yesterday's usage counters.
   "triggers": { "crons": ["15 0 * * *"] },
 
-  // Secrets are set with `wrangler secret put`: SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY, TTS_API_KEY.
+  // Secrets are set with `wrangler secret put`:
+  //   SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY   required
+  //   TTS_API_KEY          natural voices; without it the phone's voice is used
+  //   REVENUECAT_API_KEY   needed when PAYMENTS is "on"
   "vars": {
+    // Who runs the app. Shown on the privacy, terms and support pages.
+    "APP_NAME": "Copiloto",
+    "LEGAL_ENTITY": "",                 // your name or company
+    "SUPPORT_EMAIL": "",
+    "GOVERNING_LAW": "",                // e.g. "the State of California, USA"
+    "LEGAL_DATE": "December 8, 2026",   // when the privacy policy and terms last changed
+
     "LLM_BASE_URL": "https://openrouter.ai/api/v1",
     "LLM_MODEL": "openai/gpt-4o-mini",
     "STT_BASE_URL": "https://api.groq.com/openai/v1",
     "STT_MODEL": "whisper-large-v3-turbo",
     "TTS_BASE_URL": "https://api.elevenlabs.io/v1",
     "TTS_MODEL": "eleven_flash_v2_5",
-    "VOICE_REPLIES_PER_MONTH": "600",        // per user: natural-voice replies; after that the phone's voice is used
-    "GLOBAL_VOICE_REPLIES_PER_DAY": "3000",  // everyone together: the ceiling on what voices can cost in a day
-    "TURNS_PER_DAY": "300",          // per user
-    "GLOBAL_TURNS_PER_DAY": "5000",  // everyone together: the ceiling on what a day can cost
-    "CORS_ORIGINS": ""               // comma-separated; only needed for the web build of the app
+    "CORS_ORIGINS": "",                 // comma-separated; only needed for the web build of the app
+
+    // Paid plan, per user.
+    "TURNS_PER_DAY": "300",             // model calls; a conversation uses about 25
+    "VOICE_REPLIES_PER_MONTH": "600",   // natural-voice replies; after that the phone's voice is used
+
+    // Free plan, per user.
+    "FREE_SCENES_PER_DAY": "1",
+    "FREE_TURNS_PER_DAY": "50",
+    "FREE_VOICE_REPLIES_PER_MONTH": "10",
+
+    // Ceilings for everyone together: the most a day can cost. Raise them as paying users grow.
+    // Free users also have their own pool, so they can never use up what paying users need.
+    "GLOBAL_TURNS_PER_DAY": "20000",
+    "GLOBAL_FREE_TURNS_PER_DAY": "4000",
+    "GLOBAL_VOICE_REPLIES_PER_DAY": "3000",
+    "GLOBAL_FREE_VOICE_REPLIES_PER_DAY": "300",
+
+    // "off": no paywall, EVERYONE gets the paid plan. For your own testing only.
+    // "on": free and paid plans are enforced. Needs REVENUECAT_API_KEY. Switch to this before launch.
+    "PAYMENTS": "off",
+
+    // Payments (RevenueCat). The names must match what is set up there and in App Store Connect.
+    "REVENUECAT_BASE_URL": "https://api.revenuecat.com/v1",
+    "ENTITLEMENT": "pro",                     // unlocked by the monthly and annual subscriptions
+    "TRIP_PASS_PRODUCT": "trip_pass_30d",     // consumable: the paid plan for TRIP_PASS_DAYS days
+    "TRIP_PASS_DAYS": "30",
+    "TOPUP_PRODUCT": "voice_topup_300",       // consumable: TOPUP_REPLIES more natural-voice replies
+    "TOPUP_REPLIES": "300"
   }
 }

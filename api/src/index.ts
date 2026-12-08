@@ -1,9 +1,13 @@
 /**
- * Copiloto API (Cloudflare Worker).
+ * The app's API (Cloudflare Worker).
  *
- *   GET  /health
+ *   GET  /health              is it up, and which optional services are configured
+ *   GET  /privacy /terms /support   public web pages
  *   GET  /v1/catalog          scenarios, categories, languages, levels (public)
- *   POST /v1/session          start an anonymous session; returns the token the other routes need
+ *   POST /v1/session          start (or renew) an anonymous session; returns the token the other routes need
+ *   GET  /v1/account          the caller's plan and what is left of their allowances
+ *   POST /v1/account/sync     re-read purchases from the store (after buying or restoring)
+ *   DELETE /v1/account        erase what the server holds about the caller
  *   POST /v1/scenes/start     localize the character; get the opening line, hints and cheat sheet
  *   POST /v1/scenes/turn      the learner said something; the character answers
  *   POST /v1/scenes/hints     what the learner could say next
@@ -15,13 +19,17 @@
  * No conversation is stored: the app sends the conversation so far with each request.
  */
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
+import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import { createSession, forgetOldUsage, refundVoiceReply, requireUser, useTurn, useVoiceReply } from './access';
+import { allowanceLeft, claimScene, createSession, forgetOldUsage, refundVoiceReply, releaseScene, requireUser, useTurn, useVoiceReply } from './access';
+import { accountOf, forgetAccount, paymentsOn, syncAccount, type Account } from './billing';
 import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalog';
 import { fail } from './errors';
+import { privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
@@ -35,6 +43,9 @@ const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 // ── Requests ─────────────────────────────────────────────────────────────────
 const SAFE_IN_PROMPT = /^[^\n\r"{}<>]*$/; // short client-supplied strings that are placed inside prompts
 
+const MAX_LINE = 600; // characters in one line of conversation: about 30 seconds of speech
+const MAX_HISTORY = 40; // lines of conversation sent to the model
+
 const SceneRequest = z.object({
   scenario_id: z.string().max(40), // a catalog id, or "custom"
   custom: z.string().max(600).default(''), // the learner's own situation
@@ -43,20 +54,25 @@ const SceneRequest = z.object({
   level: z.string().max(20).default('beginner'),
   name: z.string().max(40).regex(SAFE_IN_PROMPT).default(''), // character name from /start
   words: z.array(z.string().trim().min(1).max(60).regex(SAFE_IN_PROMPT)).max(5).default([]), // words to practice
-  history: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(2000) })).max(80).default([]),
+  // Only the recent part of a conversation is needed, and it bounds what one request can cost.
+  history: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(MAX_LINE) }))
+    .max(200)
+    .default([])
+    .transform((turns) => turns.slice(-MAX_HISTORY)),
 });
 const TurnRequest = SceneRequest.extend({
-  text: z.string().trim().min(1).max(1000),
+  text: z.string().trim().min(1).max(MAX_LINE),
   goals_done: z.array(z.number().int()).max(20).default([]),
 });
 const VocabularyRequest = z.object({ group: z.string().max(40), language: z.string().max(8), country: z.string().max(4).default('') });
 const SpeechRequest = z.object({
-  text: z.string().trim().min(1).max(500),
+  text: z.string().trim().min(1).max(300), // a reply is a sentence or two
   language: z.string().max(8),
   voice: z.string().max(20),
   speed: z.number().min(0.7).max(1.2).default(1),
 });
-type SceneRequest = z.infer<typeof SceneRequest>;
+type SceneRequest = z.output<typeof SceneRequest>;
 
 async function read<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
   const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -86,21 +102,33 @@ const asLine = (data: Record<string, unknown>, key: string) =>
   phrases([{ text: data[key], translation: data.translation, romanization: data.romanization }], 1)[0];
 
 // ── Routes ───────────────────────────────────────────────────────────────────
-const app = new Hono<{ Bindings: Env; Variables: { user: string } }>();
+const app = new Hono<{ Bindings: Env; Variables: { user: string; account: Account } }>();
+
+const KB = 1024;
+const tooLarge = () => fail(413, 'That request is too large.');
+const recordingLimit = bodyLimit({ maxSize: 1.5 * KB * KB, onError: tooLarge });
+const jsonLimit = bodyLimit({ maxSize: 256 * KB, onError: tooLarge }); // room for a long conversation's history
+
+app.use('*', secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], styleSrc: ["'unsafe-inline'"], frameAncestors: ["'none'"] } }));
+app.use('*', (c, next) => (c.req.path === '/v1/transcribe' ? recordingLimit : jsonLimit)(c, next));
+
 
 app.use('*', async (c, next) => {
   const origins = c.env.CORS_ORIGINS.split(',').filter(Boolean);
-  return origins.length ? cors({ origin: origins, allowMethods: ['GET', 'POST'], allowHeaders: ['Authorization', 'Content-Type'], exposeHeaders: ['X-Voice-Left'] })(c, next) : next();
+  return origins.length ? cors({ origin: origins, allowMethods: ['GET', 'POST', 'DELETE'], allowHeaders: ['Authorization', 'Content-Type'], exposeHeaders: ['X-Voice-Left'] })(c, next) : next();
 });
 
 app.onError((error, c) => {
-  if (error instanceof HTTPException) return c.json({ detail: error.message }, error.status);
+  if (error instanceof HTTPException) return c.json({ detail: error.message, code: error.cause }, error.status);
   console.error(error);
   return c.json({ detail: 'Something went wrong. Try again.' }, 500);
 });
 app.notFound((c) => c.json({ detail: 'Not found.' }, 404));
 
-app.get('/health', (c) => c.json({ status: 'ok' }));
+app.get('/health', (c) => c.json({ status: 'ok', payments: (c.env.PAYMENTS as string) === 'on', natural_voices: !!c.env.TTS_API_KEY }));
+app.get('/privacy', (c) => c.html(privacyPage(c.env)));
+app.get('/terms', (c) => c.html(termsPage(c.env)));
+app.get('/support', (c) => c.html(supportPage(c.env)));
 
 app.get('/v1/catalog', (c) =>
   c.body(CATALOG_JSON, 200, { ...JSON_HEADERS, 'Cache-Control': 'public, max-age=3600' }),
@@ -108,47 +136,71 @@ app.get('/v1/catalog', (c) =>
 
 app.post('/v1/session', async (c) => {
   const address = c.req.header('CF-Connecting-IP') ?? 'unknown';
-  return c.json({ token: await createSession(c.env, address) });
+  return c.json({ token: await createSession(c.env, address, c.req.header('Authorization')) });
 });
 
 // Everything below needs a session.
 app.use('/v1/*', async (c, next) => {
-  c.set('user', await requireUser(c.env, c.req.header('Authorization')));
+  const user = await requireUser(c.env, c.req.header('Authorization'));
+  c.set('user', user);
+  c.set('account', await accountOf(c.env, user));
   await next();
+});
+
+const describeAccount = async (env: Env, user: string, account: Account) => ({
+  payments: paymentsOn(env),
+  pro: account.pro,
+  pro_until: account.proUntil || null,
+  ...(await allowanceLeft(env, user, account)),
+});
+
+app.get('/v1/account', async (c) => c.json(await describeAccount(c.env, c.get('user'), c.get('account'))));
+app.post('/v1/account/sync', async (c) => c.json(await describeAccount(c.env, c.get('user'), await syncAccount(c.env, c.get('user')))));
+app.delete('/v1/account', async (c) => {
+  await forgetAccount(c.env, c.get('user'));
+  return c.json({ deleted: true });
 });
 
 app.post('/v1/scenes/start', async (c) => {
   const req = await read(c.req.raw, SceneRequest);
-  const scene = sceneFrom(req);
+  const scene = sceneFrom({ ...req, name: '' }); // the name is chosen here, never taken from the caller
+  const user = c.get('user');
+  const account = c.get('account');
 
-  // Openings for catalog scenes are the same for everyone, so they are generated once and reused.
-  const key = scene.scenario && ['start', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
-  if (key) {
-    const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
-    if (cached) return c.body(cached, 200, JSON_HEADERS);
+  await claimScene(c.env, user, account);
+  try {
+    // Openings for catalog scenes are the same for everyone, so they are generated once and reused.
+    const key = scene.scenario && ['start', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
+    if (key) {
+      const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
+      if (cached) return c.body(cached, 200, JSON_HEADERS);
+    }
+
+    await useTurn(c.env, user, account);
+    const data = parseObject(await complete(c.env, startPrompt(scene), [{ role: 'user', content: 'Begin.' }], 700)) ?? {};
+    const opening = asLine(data, 'opening');
+    if (!opening) fail(502, "Couldn't set up the scene. Try again.");
+
+    const result = JSON.stringify({
+      name: text(data.name, 40) || scene.name,
+      gender: data.gender === 'male' ? 'male' : 'female', // picks a matching voice
+      setting: text(data.setting, 300) || undefined, // only for scenes built from chosen words
+      opening,
+      hints: phrases(data.hints, 3),
+      phrases: phrases(data.phrases, 6),
+    });
+    if (key) c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
+    return c.body(result, 200, JSON_HEADERS);
+  } catch (error) {
+    await releaseScene(c.env, user, account); // a conversation that could not be set up is not used up
+    throw error;
   }
-
-  await useTurn(c.env, c.get('user'));
-  const data = parseObject(await complete(c.env, startPrompt(scene), [{ role: 'user', content: 'Begin.' }], 700)) ?? {};
-  const opening = asLine(data, 'opening');
-  if (!opening) fail(502, "Couldn't set up the scene. Try again.");
-
-  const result = JSON.stringify({
-    name: text(data.name, 40) || scene.name,
-    gender: data.gender === 'male' ? 'male' : 'female', // picks a matching voice
-    setting: text(data.setting, 300) || undefined, // only for scenes built from chosen words
-    opening,
-    hints: phrases(data.hints, 3),
-    phrases: phrases(data.phrases, 6),
-  });
-  if (key) c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
-  return c.body(result, 200, JSON_HEADERS);
 });
 
 app.post('/v1/scenes/turn', async (c) => {
   const req = await read(c.req.raw, TurnRequest);
   const scene = sceneFrom(req);
-  await useTurn(c.env, c.get('user'));
+  await useTurn(c.env, c.get('user'), c.get('account'));
 
   // Assistant turns go back in the same JSON shape the model is asked to produce.
   const messages: Message[] = req.history.map((t) => ({
@@ -179,7 +231,7 @@ app.post('/v1/scenes/turn', async (c) => {
 app.post('/v1/scenes/hints', async (c) => {
   const req = await read(c.req.raw, SceneRequest);
   const scene = sceneFrom(req);
-  await useTurn(c.env, c.get('user'));
+  await useTurn(c.env, c.get('user'), c.get('account'));
   const content = transcript(req.history) || '(The conversation has not started yet.)';
   const raw = await complete(c.env, hintsPrompt(scene), [{ role: 'user', content }], 300);
   return c.json({ hints: phrases(parseObject(raw)?.hints, 3) });
@@ -189,7 +241,7 @@ app.post('/v1/scenes/review', async (c) => {
   const req = await read(c.req.raw, SceneRequest);
   const scene = sceneFrom(req);
   if (!req.history.some((t) => t.role === 'user')) fail(400, 'Nothing to review yet.');
-  await useTurn(c.env, c.get('user'));
+  await useTurn(c.env, c.get('user'), c.get('account'));
 
   const data = parseObject(await complete(c.env, reviewPrompt(scene), [{ role: 'user', content: transcript(req.history) }], 700));
   if (!data) fail(502, "The review couldn't be read. Try again.");
@@ -213,7 +265,7 @@ app.post('/v1/vocabulary', async (c) => {
   const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
   if (cached) return c.body(cached, 200, JSON_HEADERS);
 
-  await useTurn(c.env, c.get('user'));
+  await useTurn(c.env, c.get('user'), c.get('account'));
   const data = parseObject(await complete(c.env, vocabularyPrompt(group, language, country), [{ role: 'user', content: 'Begin.' }], 3000));
   const items: unknown[] = Array.isArray(data?.words) ? data.words : [];
   const byEntry = new Map(items.filter((i) => i && typeof i === 'object').map((i: any) => [text(i.en).toLowerCase(), i]));
@@ -237,7 +289,7 @@ app.post('/v1/transcribe', async (c) => {
   const audio = form?.get('audio');
   if (typeof language !== 'string' || !LANGUAGE_BY_CODE.has(language)) fail(404, 'Unknown language.');
   if (!(audio instanceof File)) fail(400, 'The recording was empty.');
-  await useTurn(c.env, c.get('user'));
+  await useTurn(c.env, c.get('user'), c.get('account'));
   return c.json({ text: await transcribe(c.env, audio, language) });
 });
 
@@ -248,12 +300,12 @@ app.post('/v1/speech', async (c) => {
   if (NO_NATURAL_VOICE.has(req.language)) fail(404, 'Natural voices are not available in this language yet.');
 
   const user = c.get('user');
-  const left = await useVoiceReply(c.env, user);
+  const receipt = await useVoiceReply(c.env, user, c.get('account'));
   try {
     const audio = await speak(c.env, req.text, voice, req.language, req.speed);
-    return new Response(audio, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(left) } });
+    return new Response(audio, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(receipt.left) } });
   } catch (error) {
-    c.executionCtx.waitUntil(refundVoiceReply(c.env, user));
+    c.executionCtx.waitUntil(refundVoiceReply(c.env, user, receipt));
     throw error;
   }
 });

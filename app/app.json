@@ -12,12 +12,22 @@
       "bundleIdentifier": "com.example.copiloto",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          }
+        ]
       }
     },
     "android": {
       "package": "com.example.copiloto",
       "adaptiveIcon": {
-        "backgroundColor": "#FFF8F0",
+        "backgroundColor": "#F5502B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -35,7 +45,15 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Copiloto listens while you speak so you can practice real conversations out loud."
+          "microphonePermission": "The microphone is used while you speak so you can practice real conversations out loud."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFF8F0",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
         }
       ]
     ],

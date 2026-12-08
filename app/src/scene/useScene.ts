@@ -1,7 +1,8 @@
 /** One practice session, from briefing to results. All conversation state lives here. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { useAccount } from '@/lib/account';
+import { api, ApiError } from '@/lib/api';
 import { useCatalog } from '@/lib/catalog';
 import { dailyIndex, dayKey, starsFor, xpFor } from '@/lib/progress';
 import { useStore } from '@/lib/store';
@@ -12,13 +13,13 @@ export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correct
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
 export type Outcome = { stars: number; xp: number };
 
-const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. Everything else works as before.";
-const month = () => dayKey().slice(0, 7);
+const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. You can add more in Settings.";
 
 type Setup = { scenario: Scenario | null; custom: string; words: Phrase[]; scenarioIndex: number; scenarioCount: number; language: Language; country: Country; level: Level };
 
 export function useScene({ scenario, custom: described, words, scenarioIndex, scenarioCount, language, country, level }: Setup) {
-  const { state, set, finishScene } = useStore();
+  const { state, finishScene } = useStore();
+  const { account, refresh: refreshAccount, setVoiceLeft } = useAccount();
   const { catalog } = useCatalog();
   const [phase, setPhase] = useState<Phase>('loading');
   const [start, setStart] = useState<SceneStart | null>(null);
@@ -28,10 +29,18 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   const [hintsUsed, setHintsUsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsUpgrade, setNeedsUpgrade] = useState(false); // the error is the free plan's limit
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const nextId = useRef(1);
   const alive = useRef(true);
+
+  const report = useCallback((e: unknown) => {
+    if (!alive.current) return;
+    setError((e as Error).message);
+    setNeedsUpgrade(e instanceof ApiError && e.code === 'upgrade');
+  }, []);
+  const clearError = useCallback(() => (setError(null), setNeedsUpgrade(false)), []);
 
   // A scene built from chosen words has no description until the API invents its setting.
   const custom = described || start?.setting || '';
@@ -55,35 +64,34 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   const speak = useCallback(
     (text: string, onDone?: () => void) => {
       const voice = language.natural_voice ? chooseVoice(state.voice, start?.gender, catalog?.voices ?? []) : null;
-      const usedUp = state.voiceLeft === 0 && state.voiceMonth === month();
-      if (!voice || usedUp) return say(text, country.locale, level.speech_rate, onDone);
+      if (!voice || account?.voice_left === 0) return say(text, country.locale, level.speech_rate, onDone);
       sayNaturally(text, voice, language.code, country.locale, level.speech_rate, onDone).then((left) => {
         if (left === null) return;
-        set({ voiceLeft: left, voiceMonth: month() });
+        setVoiceLeft(left);
         if (left === 0 && alive.current) setError(VOICE_USED_UP);
       });
     },
-    [language, country, level, start, catalog, state.voice, state.voiceLeft, state.voiceMonth, set],
+    [language, country, level, start, catalog, state.voice, account?.voice_left, setVoiceLeft],
   );
 
-  const load = useCallback(() => {
-    setError(null);
-    setPhase('loading');
+  const fetchStart = useCallback(() => {
     api
       .start({ ...ref, name: '' })
-      .then((data) => alive.current && (setStart(data), setPhase('briefing')))
-      .catch((e: Error) => alive.current && setError(e.message));
+      .then((data) => alive.current && (setStart(data), setPhase('briefing'), refreshAccount()))
+      .catch(report);
     // The scene is fixed for the life of this screen; reloading is explicit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const load = useCallback(() => (clearError(), setPhase('loading'), fetchStart()), [clearError, fetchStart]);
+
   useEffect(() => {
-    load();
+    fetchStart();
     return () => {
       alive.current = false;
       stopSpeaking();
     };
-  }, [load]);
+  }, [fetchStart]);
 
   const begin = useCallback(() => {
     if (!start) return;
@@ -110,14 +118,15 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     api
       .review(ref, history)
       .then((r) => alive.current && setReview(r))
-      .catch((e: Error) => alive.current && setError(e.message));
-  }, [scenario, scenarioIndex, scenarioCount, state.dailyDone, goalsDone, goals.length, hintsUsed, finishScene, ref, history]);
+      .catch(report);
+  }, [scenario, scenarioIndex, scenarioCount, state.dailyDone, goalsDone, goals.length, hintsUsed, finishScene, ref, history, report]);
 
-  // The scene ended naturally: let the goodbye be heard, then show results.
-  const [ended, setEnded] = useState(false);
+  // When the scene ends naturally the goodbye is heard first, so results are shown from a
+  // callback that runs later. It reaches the newest `finish` through this ref.
+  const latestFinish = useRef(finish);
   useEffect(() => {
-    if (ended && phase === 'talking') finish();
-  }, [ended, phase, finish]);
+    latestFinish.current = () => void (phase === 'talking' && finish());
+  }, [finish, phase]);
 
   /** The learner said something. Returns false if it could not be sent (the text is not lost: the caller keeps it). */
   const send = useCallback(
@@ -125,7 +134,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
       if (busy || !text.trim()) return false;
       stopSpeaking();
       setBusy(true);
-      setError(null);
+      clearError();
       const mine: Message = { id: nextId.current++, role: 'user', text: text.trim(), translation: '' };
       setMessages((m) => [...m, mine]);
       try {
@@ -137,19 +146,17 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
         ]);
         setGoalsDone(result.goals_done);
         setHints(result.hints);
-        speak(result.reply.text, result.done ? () => setEnded(true) : undefined);
+        speak(result.reply.text, result.done ? () => alive.current && latestFinish.current() : undefined);
         return true;
       } catch (e) {
-        if (alive.current) {
-          setMessages((m) => m.filter((x) => x.id !== mine.id));
-          setError((e as Error).message);
-        }
+        if (alive.current) setMessages((m) => m.filter((x) => x.id !== mine.id));
+        report(e);
         return false;
       } finally {
         if (alive.current) setBusy(false);
       }
     },
-    [busy, ref, history, goalsDone, speak],
+    [busy, ref, history, goalsDone, speak, report, clearError],
   );
 
   /** The learner asked for help. Uses the hints that came with the last reply, or fetches some. */
@@ -160,11 +167,11 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
       const fresh = await api.hints(ref, history);
       if (alive.current) setHints(fresh);
     } catch (e) {
-      if (alive.current) setError((e as Error).message);
+      report(e);
     }
-  }, [hints, ref, history]);
+  }, [hints, ref, history, report]);
 
-  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, outcome, review, load, begin, send, askForHints, finish, speak, clearError: () => setError(null) };
+  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, load, begin, send, askForHints, finish, speak, clearError };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

@@ -1,9 +1,10 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { Country, Language, Level } from '@/lib/types';
 import { useVoiceInput } from '@/lib/voice';
-import { Body, H2, IconButton, Muted, Notice, tap } from '@/ui/kit';
+import { H2, IconButton, Muted, Notice, tap } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
 import { color, radius, shadow, space } from '@/ui/theme';
 
@@ -13,7 +14,7 @@ type Props = { session: SceneSession; language: Language; country: Country; leve
 
 /** The conversation: what was said, the mission tracker, hints, and the microphone. */
 export function Conversation({ session, language, country, level }: Props) {
-  const { messages, goals, goalsDone, hints, busy, error, send, askForHints, speak, clearError } = session;
+  const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, send, askForHints, speak, clearError } = session;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -25,7 +26,9 @@ export function Conversation({ session, language, country, level }: Props) {
       if (!text) return setNote("Didn't catch that. Try again a little closer to the phone.");
       setNote(null);
       // If sending fails, keep the words so they can be re-sent from the keyboard.
-      if (!(await send(text))) (setDraft(text), setTyping(true));
+      if (await send(text)) return;
+      setDraft(text);
+      setTyping(true);
     },
     [send],
   );
@@ -79,7 +82,7 @@ export function Conversation({ session, language, country, level }: Props) {
       </ScrollView>
 
       <View style={styles.dock}>
-        {(error || note) && <Notice text={error ?? note!} />}
+        {(error || note) && <Notice text={error ?? note!} action={error && needsUpgrade ? { title: 'See plans', onPress: () => router.push('/upgrade') } : undefined} />}
         {typing ? (
           <View style={styles.typeRow}>
             <IconButton icon="🎙️" label="Use the microphone" onPress={() => setTyping(false)} />
@@ -89,7 +92,7 @@ export function Conversation({ session, language, country, level }: Props) {
               placeholder={`Type in ${language.name}`}
               placeholderTextColor={color.muted}
               style={styles.input}
-              maxLength={1000}
+              maxLength={600}
               autoFocus
               autoCorrect={false}
               returnKeyType="send"
@@ -164,7 +167,7 @@ function Bubble({ message, onReplay }: { message: Message; onReplay: () => void 
 }
 
 function Mic({ state, onPress }: { state: 'idle' | 'recording' | 'transcribing'; onPress: () => void }) {
-  const pulse = useRef(new Animated.Value(0)).current;
+  const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (state !== 'recording') return pulse.setValue(0);
     const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }));

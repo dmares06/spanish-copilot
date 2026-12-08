@@ -1,31 +1,35 @@
-/** The only place the app talks to the Copiloto API. */
+/** The only place the app talks to its API. */
 import { Platform } from 'react-native';
 
 import { clearToken, loadToken, saveToken } from './session';
-import type { Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult, Word } from './types';
+import type { Account, Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult, Word } from './types';
 
-const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
+export const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TIMEOUT_MS = 50_000;
 const SPEECH_TIMEOUT_MS = 12_000;
 
 /** An error whose message is safe to show to the learner. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `code` says how the app should react: 'upgrade' means the free plan's limit was reached. */
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
   }
 }
 
 let pendingSession: Promise<string> | null = null;
 
-/** The session token, creating a session on first use. Concurrent callers share one request. */
-async function sessionToken(): Promise<string> {
-  const saved = await loadToken();
-  if (saved) return saved;
-  pendingSession ??= send<{ token: string }>('/v1/session', { method: 'POST' })
+/**
+ * Starts a session and saves its token. Given the previous token, the server renews it for the
+ * same anonymous user, so purchases stay attached to this install. Concurrent callers share one request.
+ */
+function startSession(previous?: string | null): Promise<string> {
+  pendingSession ??= send<{ token: string }>('/v1/session', { method: 'POST' }, previous ?? undefined)
     .then(async ({ token }) => (await saveToken(token), token))
     .finally(() => (pendingSession = null));
   return pendingSession;
 }
+
+const sessionToken = async () => (await loadToken()) ?? startSession();
 
 /** Sends a request and returns the response if it succeeded. */
 async function open(path: string, init: RequestInit, token?: string, timeout = TIMEOUT_MS): Promise<Response> {
@@ -44,19 +48,18 @@ async function open(path: string, init: RequestInit, token?: string, timeout = T
   }
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  throw new ApiError(typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.', response.status);
+  throw new ApiError(typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.', response.status, typeof body?.code === 'string' ? body.code : undefined);
 }
 
 const send = async <T>(path: string, init: RequestInit, token?: string) => (await (await open(path, init, token)).json()) as T;
 
-/** A request on behalf of the learner. If the session has expired, starts a new one and retries once. */
+/** A request on behalf of the learner. If the session has expired, renews it and retries once. */
 async function request(path: string, init: RequestInit = {}, timeout?: number): Promise<Response> {
   try {
     return await open(path, init, await sessionToken(), timeout);
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    await clearToken();
-    return open(path, init, await sessionToken(), timeout);
+    return open(path, init, await startSession(await loadToken()), timeout);
   }
 }
 
@@ -65,6 +68,22 @@ const asJson = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Co
 const post = async <T>(path: string, body: unknown) => (await (await request(path, asJson(body))).json()) as T;
 
 export const api = {
+  /** The anonymous id of this install, which purchases are attached to. */
+  async userId(): Promise<string> {
+    const payload = (await sessionToken()).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).sub;
+  },
+
+  /** The learner's plan and what is left of their allowances. */
+  account: async () => (await (await request('/v1/account')).json()) as Account,
+  /** The same, after asking the store again. Call after a purchase or a restore. */
+  syncAccount: () => post<Account>('/v1/account/sync', {}),
+  /** Erases what the server holds about this install, then forgets the session. */
+  async deleteAccount(): Promise<void> {
+    if (await loadToken()) await request('/v1/account', { method: 'DELETE' }).catch(() => {});
+    await clearToken();
+  },
+
   catalog: () => send<Catalog>('/v1/catalog', {}),
 
   start: (scene: SceneRef) => post<SceneStart>('/v1/scenes/start', scene),
