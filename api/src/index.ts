@@ -10,6 +10,7 @@
  *   POST /v1/scenes/review    coaching summary after the scene
  *   POST /v1/vocabulary       one group of the core 1,000 words, translated
  *   POST /v1/transcribe       speech recording -> text
+ *   POST /v1/speech           a line of the conversation -> natural-voice audio (monthly allowance)
  *
  * No conversation is stored: the app sends the conversation so far with each request.
  */
@@ -18,15 +19,17 @@ import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
-import { createSession, forgetOldUsage, requireUser, useTurn } from './access';
+import { createSession, forgetOldUsage, refundVoiceReply, requireUser, useTurn, useVoiceReply } from './access';
 import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalog';
 import { fail } from './errors';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
+import { NO_NATURAL_VOICE, speak, VOICES } from './voices';
 
 const SCENARIO_BY_ID = new Map(SCENARIOS.map((s) => [s.id, s]));
 const LANGUAGE_BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
+const VOICE_BY_ID = new Map<string, (typeof VOICES)[number]>(VOICES.map((v) => [v.id, v]));
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
 // ── Requests ─────────────────────────────────────────────────────────────────
@@ -47,6 +50,12 @@ const TurnRequest = SceneRequest.extend({
   goals_done: z.array(z.number().int()).max(20).default([]),
 });
 const VocabularyRequest = z.object({ group: z.string().max(40), language: z.string().max(8), country: z.string().max(4).default('') });
+const SpeechRequest = z.object({
+  text: z.string().trim().min(1).max(500),
+  language: z.string().max(8),
+  voice: z.string().max(20),
+  speed: z.number().min(0.7).max(1.2).default(1),
+});
 type SceneRequest = z.infer<typeof SceneRequest>;
 
 async function read<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
@@ -81,7 +90,7 @@ const app = new Hono<{ Bindings: Env; Variables: { user: string } }>();
 
 app.use('*', async (c, next) => {
   const origins = c.env.CORS_ORIGINS.split(',').filter(Boolean);
-  return origins.length ? cors({ origin: origins, allowMethods: ['GET', 'POST'], allowHeaders: ['Authorization', 'Content-Type'] })(c, next) : next();
+  return origins.length ? cors({ origin: origins, allowMethods: ['GET', 'POST'], allowHeaders: ['Authorization', 'Content-Type'], exposeHeaders: ['X-Voice-Left'] })(c, next) : next();
 });
 
 app.onError((error, c) => {
@@ -126,6 +135,7 @@ app.post('/v1/scenes/start', async (c) => {
 
   const result = JSON.stringify({
     name: text(data.name, 40) || scene.name,
+    gender: data.gender === 'male' ? 'male' : 'female', // picks a matching voice
     setting: text(data.setting, 300) || undefined, // only for scenes built from chosen words
     opening,
     hints: phrases(data.hints, 3),
@@ -229,6 +239,23 @@ app.post('/v1/transcribe', async (c) => {
   if (!(audio instanceof File)) fail(400, 'The recording was empty.');
   await useTurn(c.env, c.get('user'));
   return c.json({ text: await transcribe(c.env, audio, language) });
+});
+
+app.post('/v1/speech', async (c) => {
+  const req = await read(c.req.raw, SpeechRequest);
+  const voice = VOICE_BY_ID.get(req.voice);
+  if (!voice || !LANGUAGE_BY_CODE.has(req.language)) fail(404, 'Unknown voice or language.');
+  if (NO_NATURAL_VOICE.has(req.language)) fail(404, 'Natural voices are not available in this language yet.');
+
+  const user = c.get('user');
+  const left = await useVoiceReply(c.env, user);
+  try {
+    const audio = await speak(c.env, req.text, voice, req.language, req.speed);
+    return new Response(audio, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(left) } });
+  } catch (error) {
+    c.executionCtx.waitUntil(refundVoiceReply(c.env, user));
+    throw error;
+  }
 });
 
 export default {

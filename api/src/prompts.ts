@@ -86,6 +86,7 @@ ${opening} Say it the way a real person in ${scene.country.name} would: local wo
 Respond with a single JSON object and nothing else:
 {${setting}
   "name": "a first name for your character that is common in ${scene.country.name} (keep the given name if it already fits)",
+  "gender": "female" or "male", matching that name,
   "opening": "your opening line in ${scene.language.name}",${roman}
   "translation": "natural English translation of the opening",
   "hints": [exactly 3 different things the learner could say in reply, each as ${phraseShape(scene)}],

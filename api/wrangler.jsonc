@@ -17,12 +17,16 @@
   // Clears yesterday's usage counters.
   "triggers": { "crons": ["15 0 * * *"] },
 
-  // Secrets are set with `wrangler secret put`: SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY.
+  // Secrets are set with `wrangler secret put`: SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY, TTS_API_KEY.
   "vars": {
     "LLM_BASE_URL": "https://openrouter.ai/api/v1",
     "LLM_MODEL": "openai/gpt-4o-mini",
     "STT_BASE_URL": "https://api.groq.com/openai/v1",
     "STT_MODEL": "whisper-large-v3-turbo",
+    "TTS_BASE_URL": "https://api.elevenlabs.io/v1",
+    "TTS_MODEL": "eleven_flash_v2_5",
+    "VOICE_REPLIES_PER_MONTH": "600",        // per user: natural-voice replies; after that the phone's voice is used
+    "GLOBAL_VOICE_REPLIES_PER_DAY": "3000",  // everyone together: the ceiling on what voices can cost in a day
     "TURNS_PER_DAY": "300",          // per user
     "GLOBAL_TURNS_PER_DAY": "5000",  // everyone together: the ceiling on what a day can cost
     "CORS_ORIGINS": ""               // comma-separated; only needed for the web build of the app

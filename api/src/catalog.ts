@@ -18,6 +18,7 @@ import travel from './packs/travel.json';
 import tricky from './packs/tricky.json';
 import work from './packs/work.json';
 import vocabulary from './vocabulary.json';
+import { NO_NATURAL_VOICE, VOICES } from './voices';
 
 export type Scenario = {
   id: string;
@@ -73,7 +74,8 @@ export const LEVELS: Level[] = [
 export const CATALOG_JSON = JSON.stringify({
   categories: CATEGORIES,
   scenarios: SCENARIOS.map(({ opening, ...rest }) => rest),
-  languages: LANGUAGES.map(({ note, ...rest }) => rest),
+  languages: LANGUAGES.map(({ note, ...rest }) => ({ ...rest, natural_voice: !NO_NATURAL_VOICE.has(rest.code) })),
   levels: LEVELS.map(({ style, ...rest }) => rest),
   vocabulary: VOCABULARY,
+  voices: VOICES.map(({ provider_id, ...rest }) => rest),
 });

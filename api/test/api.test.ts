@@ -11,14 +11,22 @@ const START = { name: 'Elena', opening: 'Buenas tardes.', translation: 'Good aft
 /** What the stubbed model answers next: an object (sent as JSON) or raw text. */
 let reply: unknown = {};
 let modelCalls: { system: string; last: string }[] = [];
+let voiceCalls: { url: string; key: string; body: any }[] = [];
+let voiceStatus = 200;
 
 beforeEach(async () => {
   reply = {};
   modelCalls = [];
-  await env.DB.exec('delete from usage; delete from generated;');
+  await env.DB.exec('delete from usage; delete from generated; delete from voice_usage;');
+  voiceCalls = [];
+  voiceStatus = 200;
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.endsWith('/audio/transcriptions')) return Response.json({ text: ' me duele la cabeza ' });
     const body = JSON.parse(init.body as string);
+    if (url.includes('/text-to-speech/')) {
+      voiceCalls.push({ url, key: new Headers(init.headers).get('xi-api-key') ?? '', body });
+      return new Response(voiceStatus === 200 ? 'mp3-bytes' : 'provider secret detail', { status: voiceStatus });
+    }
     modelCalls.push({ system: body.messages[0].content, last: body.messages.at(-1).content });
     return Response.json({ choices: [{ message: { content: typeof reply === 'string' ? reply : JSON.stringify(reply) } }] });
   });
@@ -239,6 +247,57 @@ describe('limits', () => {
       return (await worker.fetch(request, capped, createExecutionContext())).status;
     };
     expect([await turn(), await turn()]).toEqual([200, 429]);
+  });
+});
+
+describe('natural voice', () => {
+  const LINE = { text: 'Buenas tardes.', language: 'es', voice: 'george', speed: 0.8 };
+
+  it('lists voices without provider ids and marks languages that have none', async () => {
+    const data = (await (await call('/v1/catalog')).json()) as any;
+    expect(data.voices.length).toBeGreaterThanOrEqual(4);
+    expect(Object.keys(data.voices[0]).sort()).toEqual(['gender', 'id', 'name']);
+    expect(data.languages.filter((l: any) => !l.natural_voice).map((l: any) => l.code)).toEqual(['th']);
+  });
+
+  it('speaks a line and reports what is left of the month', async () => {
+    const response = await post('/v1/speech', LINE, await session());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('audio/mpeg');
+    expect(response.headers.get('X-Voice-Left')).toBe('2');
+    expect(await response.text()).toBe('mp3-bytes');
+    expect(voiceCalls[0].url).toContain('/text-to-speech/JBFqnCBsd6RMkjVDRZzb');
+    expect(voiceCalls[0].key).toBe('test-key');
+    expect(voiceCalls[0].body).toMatchObject({ text: 'Buenas tardes.', language_code: 'es', voice_settings: { speed: 0.8 } });
+  });
+
+  it('stops at the monthly allowance without affecting others', async () => {
+    const token = await session();
+    const statuses = [];
+    for (let i = 0; i < 4; i++) statuses.push((await post('/v1/speech', LINE, token)).status);
+    expect(statuses).toEqual([200, 200, 200, 402]);
+    expect(voiceCalls).toHaveLength(3);
+    expect((await post('/v1/speech', LINE, await session())).status).toBe(200);
+  });
+
+  it('does not charge for a reply the provider failed to speak', async () => {
+    const token = await session();
+    voiceStatus = 500;
+    const failed = await post('/v1/speech', LINE, token);
+    expect(failed.status).toBe(502);
+    expect(await failed.text()).not.toContain('provider secret detail');
+    voiceStatus = 200;
+    expect((await post('/v1/speech', LINE, token)).headers.get('X-Voice-Left')).toBe('2');
+  });
+
+  it('rejects bad input before calling the provider', async () => {
+    const token = await session();
+    expect((await post('/v1/speech', LINE, null)).status).toBe(401);
+    expect((await post('/v1/speech', { ...LINE, voice: 'nope' }, token)).status).toBe(404);
+    expect((await post('/v1/speech', { ...LINE, language: 'th' }, token)).status).toBe(404);
+    expect((await post('/v1/speech', { ...LINE, text: 'x'.repeat(501) }, token)).status).toBe(422);
+    expect((await post('/v1/speech', { ...LINE, speed: 5 }, token)).status).toBe(422);
+    expect(voiceCalls).toHaveLength(0);
   });
 });
 

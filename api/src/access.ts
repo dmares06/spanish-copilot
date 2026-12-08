@@ -56,7 +56,36 @@ export async function useTurn(env: Env, user: string): Promise<void> {
   if (everyone.results[0].turns > Number(env.GLOBAL_TURNS_PER_DAY)) fail(429, 'Copiloto is at capacity today. Please try again tomorrow.');
 }
 
-/** Removes counters from previous days (run daily). */
+const VOICE_COUNT =
+  'insert into voice_usage (user_id, period, replies) values (?, ?, 1) on conflict (user_id, period) do update set replies = replies + 1 returning replies';
+
+/**
+ * Counts one natural-voice reply against the user's monthly allowance, and against a daily ceiling for
+ * everyone together. Returns how many replies the user has left this month.
+ * Running out is not an error for the learner: the app carries on with the phone's own voice.
+ */
+export async function useVoiceReply(env: Env, user: string): Promise<number> {
+  const count = env.DB.prepare(VOICE_COUNT);
+  const day = today();
+  const [mine, everyone] = await env.DB.batch<{ replies: number }>([count.bind(user, day.slice(0, 7)), count.bind('*', day)]);
+  const left = Number(env.VOICE_REPLIES_PER_MONTH) - mine.results[0].replies;
+  if (left < 0) fail(402, "You've used this month's natural voice.");
+  if (everyone.results[0].replies > Number(env.GLOBAL_VOICE_REPLIES_PER_DAY)) fail(503, 'Natural voices are at capacity today.');
+  return left;
+}
+
+/** Gives back a reply that was counted but could not be spoken. */
+export async function refundVoiceReply(env: Env, user: string): Promise<void> {
+  const day = today();
+  const undo = env.DB.prepare('update voice_usage set replies = replies - 1 where user_id = ? and period = ?');
+  await env.DB.batch([undo.bind(user, day.slice(0, 7)), undo.bind('*', day)]);
+}
+
+/** Removes counters from previous days and months (run daily). */
 export async function forgetOldUsage(env: Env): Promise<void> {
-  await env.DB.prepare('delete from usage where day < ?').bind(today()).run();
+  const day = today();
+  await env.DB.batch([
+    env.DB.prepare('delete from usage where day < ?').bind(day),
+    env.DB.prepare('delete from voice_usage where period < ?').bind(day.slice(0, 7)),
+  ]);
 }

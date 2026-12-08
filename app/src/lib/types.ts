@@ -1,4 +1,4 @@
-/** Shapes shared with the API (see backend/server.py). */
+/** Shapes shared with the API (see api/src/index.ts). */
 
 export type Phrase = { text: string; translation: string; romanization?: string };
 
@@ -16,14 +16,16 @@ export type Scenario = {
 
 export type Category = { id: string; name: string; emoji: string; hue: number };
 export type Country = { id: string; name: string; flag: string; locale: string };
-export type Language = { code: string; name: string; native: string; script: string; countries: Country[] };
+export type Language = { code: string; name: string; native: string; script: string; natural_voice: boolean; countries: Country[] };
+/** A natural voice the learner can choose for the people they talk to. */
+export type Voice = { id: string; name: string; gender: 'female' | 'male' };
 export type Level = { id: string; name: string; speech_rate: number };
 
 /** A group of the core 1,000 words, in English. Translations are fetched per group. */
 export type WordGroup = { id: string; name: string; emoji: string; words: string[] };
 export type Word = Phrase & { example: string; example_translation: string };
 
-export type Catalog = { categories: Category[]; scenarios: Scenario[]; languages: Language[]; levels: Level[]; vocabulary: WordGroup[] };
+export type Catalog = { categories: Category[]; scenarios: Scenario[]; languages: Language[]; levels: Level[]; vocabulary: WordGroup[]; voices: Voice[] };
 
 export type Turn = { role: 'user' | 'assistant'; content: string };
 
@@ -38,7 +40,7 @@ export type SceneRef = {
   name: string;
 };
 
-export type SceneStart = { name: string; setting?: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
+export type SceneStart = { name: string; gender: 'female' | 'male'; setting?: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
 export type TurnResult = { reply: Phrase; correction: string | null; goals_done: number[]; hints: Phrase[]; done: boolean };
 export type Review = {
   summary: string;

@@ -2,3 +2,4 @@
 SESSION_SECRET=any-long-random-string
 OPENROUTER_API_KEY=
 STT_API_KEY=
+TTS_API_KEY=

@@ -2,19 +2,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
+import { useCatalog } from '@/lib/catalog';
 import { dailyIndex, dayKey, starsFor, xpFor } from '@/lib/progress';
 import { useStore } from '@/lib/store';
 import type { Country, Language, Level, Phrase, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
-import { say, stopSpeaking } from '@/lib/voice';
+import { chooseVoice, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 
 export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
 export type Outcome = { stars: number; xp: number };
 
+const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. Everything else works as before.";
+const month = () => dayKey().slice(0, 7);
+
 type Setup = { scenario: Scenario | null; custom: string; words: Phrase[]; scenarioIndex: number; scenarioCount: number; language: Language; country: Country; level: Level };
 
 export function useScene({ scenario, custom: described, words, scenarioIndex, scenarioCount, language, country, level }: Setup) {
-  const { state, finishScene } = useStore();
+  const { state, set, finishScene } = useStore();
+  const { catalog } = useCatalog();
   const [phase, setPhase] = useState<Phase>('loading');
   const [start, setStart] = useState<SceneStart | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -45,7 +50,21 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     [scenario, custom, words, language, country, level, start],
   );
   const history: Turn[] = useMemo(() => messages.map((m) => ({ role: m.role, content: m.text })), [messages]);
-  const speak = useCallback((text: string, onDone?: () => void) => say(text, country.locale, level.speech_rate, onDone), [country, level]);
+
+  /** Says one of the character's lines: with a natural voice while this month's allowance lasts, else the phone's. */
+  const speak = useCallback(
+    (text: string, onDone?: () => void) => {
+      const voice = language.natural_voice ? chooseVoice(state.voice, start?.gender, catalog?.voices ?? []) : null;
+      const usedUp = state.voiceLeft === 0 && state.voiceMonth === month();
+      if (!voice || usedUp) return say(text, country.locale, level.speech_rate, onDone);
+      sayNaturally(text, voice, language.code, country.locale, level.speech_rate, onDone).then((left) => {
+        if (left === null) return;
+        set({ voiceLeft: left, voiceMonth: month() });
+        if (left === 0 && alive.current) setError(VOICE_USED_UP);
+      });
+    },
+    [language, country, level, start, catalog, state.voice, state.voiceLeft, state.voiceMonth, set],
+  );
 
   const load = useCallback(() => {
     setError(null);

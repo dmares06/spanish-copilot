@@ -6,6 +6,7 @@ import type { Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult, W
 
 const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TIMEOUT_MS = 50_000;
+const SPEECH_TIMEOUT_MS = 12_000;
 
 /** An error whose message is safe to show to the learner. */
 export class ApiError extends Error {
@@ -26,12 +27,13 @@ async function sessionToken(): Promise<string> {
   return pendingSession;
 }
 
-async function send<T>(path: string, init: RequestInit, token?: string): Promise<T> {
+/** Sends a request and returns the response if it succeeded. */
+async function open(path: string, init: RequestInit, token?: string, timeout = TIMEOUT_MS): Promise<Response> {
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let response: Response;
   try {
     response = await fetch(BASE_URL + path, { ...init, headers, signal: controller.signal });
@@ -40,29 +42,27 @@ async function send<T>(path: string, init: RequestInit, token?: string): Promise
   } finally {
     clearTimeout(timer);
   }
-
+  if (response.ok) return response;
   const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const detail = typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.';
-    throw new ApiError(detail, response.status);
-  }
-  return body as T;
+  throw new ApiError(typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.', response.status);
 }
 
+const send = async <T>(path: string, init: RequestInit, token?: string) => (await (await open(path, init, token)).json()) as T;
+
 /** A request on behalf of the learner. If the session has expired, starts a new one and retries once. */
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit = {}, timeout?: number): Promise<Response> {
   try {
-    return await send<T>(path, init, await sessionToken());
+    return await open(path, init, await sessionToken(), timeout);
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
     await clearToken();
-    return send<T>(path, init, await sessionToken());
+    return open(path, init, await sessionToken(), timeout);
   }
 }
 
-function post<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-}
+const asJson = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+const post = async <T>(path: string, body: unknown) => (await (await request(path, asJson(body))).json()) as T;
 
 export const api = {
   catalog: () => send<Catalog>('/v1/catalog', {}),
@@ -80,6 +80,16 @@ export const api = {
   vocabulary: (group: string, language: string, country: string) =>
     post<{ words: Word[] }>('/v1/vocabulary', { group, language, country }).then((r) => r.words),
 
+  /**
+   * A line read by a natural voice, as MP3. `left` is how many such replies remain this month.
+   * Fails fast: the caller falls back to the phone's own voice.
+   */
+  async speech(text: string, language: string, voice: string, speed: number): Promise<{ audio: ArrayBuffer; left: number | null }> {
+    const response = await request('/v1/speech', asJson({ text, language, voice, speed }), SPEECH_TIMEOUT_MS);
+    const left = Number(response.headers.get('X-Voice-Left') ?? NaN);
+    return { audio: await response.arrayBuffer(), left: Number.isFinite(left) ? left : null };
+  },
+
   /** Uploads a recording and returns what was said. */
   async transcribe(uri: string, language: string): Promise<string> {
     const form = new FormData();
@@ -91,6 +101,7 @@ export const api = {
       // React Native's FormData uploads a local file from this descriptor.
       form.append('audio', { uri, name: 'speech.m4a', type: 'audio/m4a' } as unknown as Blob);
     }
-    return (await request<{ text: string }>('/v1/transcribe', { method: 'POST', body: form })).text;
+    const response = await request('/v1/transcribe', { method: 'POST', body: form });
+    return ((await response.json()) as { text: string }).text;
   },
 };
