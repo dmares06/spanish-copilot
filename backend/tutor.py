@@ -258,7 +258,7 @@ TUTOR_SYSTEM_PROMPT = build_tutor_prompt(False)
 
 MISSIONS = [
     {
-        "slug": "vecino_nuevo", "title": "El Vecino Nuevo", "emoji": "👋", "stage": 1,
+        "slug": "vecino_nuevo", "image_query": "neighbors greeting at front door", "title": "El Vecino Nuevo", "emoji": "👋", "stage": 1,
         "topic": "presentaciones",
         "scene": "Tienes un vecino nuevo. Lo conoces en la puerta de tu casa.",
         "scene_en": "You have a new neighbor. You meet him at your front door.",
@@ -271,7 +271,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "cafe", "title": "En el Café", "emoji": "☕", "stage": 1,
+        "slug": "cafe", "image_query": "cozy cafe counter coffee", "title": "En el Café", "emoji": "☕", "stage": 1,
         "topic": "comida_bebida",
         "scene": "Estás en un café. Tienes hambre y sed.",
         "scene_en": "You are in a café. You are hungry and thirsty.",
@@ -284,7 +284,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "foto_familia", "title": "La Foto de Familia", "emoji": "🖼️", "stage": 1,
+        "slug": "foto_familia", "image_query": "family photo frame", "title": "La Foto de Familia", "emoji": "🖼️", "stage": 1,
         "topic": "la_familia",
         "scene": "Tu amiga Ana ve una foto de tu familia en tu casa.",
         "scene_en": "Your friend Ana sees a photo of your family at your home.",
@@ -297,7 +297,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "mercado", "title": "El Mercado", "emoji": "🧺", "stage": 2,
+        "slug": "mercado", "image_query": "fruit market stall", "title": "El Mercado", "emoji": "🧺", "stage": 2,
         "topic": "compras",
         "scene": "Estás en un mercado. Quieres comprar fruta, pero es un poco cara.",
         "scene_en": "You are at a market. You want to buy fruit, but it is a bit expensive.",
@@ -310,7 +310,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "perdido", "title": "Perdido en la Ciudad", "emoji": "🗺️", "stage": 2,
+        "slug": "perdido", "image_query": "tourist lost with map city street", "title": "Perdido en la Ciudad", "emoji": "🗺️", "stage": 2,
         "topic": "direcciones",
         "scene": "Estás perdido en una ciudad nueva. Necesitas llegar a la estación de tren.",
         "scene_en": "You are lost in a new city. You need to get to the train station.",
@@ -323,7 +323,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "restaurante", "title": "Cena en el Restaurante", "emoji": "🍽️", "stage": 2,
+        "slug": "restaurante", "image_query": "restaurant table dinner", "title": "Cena en el Restaurante", "emoji": "🍽️", "stage": 2,
         "topic": "restaurante",
         "scene": "Vas a cenar a un restaurante con un amigo.",
         "scene_en": "You are going out to dinner at a restaurant with a friend.",
@@ -336,7 +336,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "hotel", "title": "Llegada al Hotel", "emoji": "🏨", "stage": 3,
+        "slug": "hotel", "image_query": "hotel reception desk", "title": "Llegada al Hotel", "emoji": "🏨", "stage": 3,
         "topic": "viajes",
         "scene": "Llegas a tu hotel después de un viaje largo. Hay un problema con tu reserva.",
         "scene_en": "You arrive at your hotel after a long trip. There is a problem with your reservation.",
@@ -349,7 +349,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "medico", "title": "En el Médico", "emoji": "🩺", "stage": 3,
+        "slug": "medico", "image_query": "doctor office consultation", "title": "En el Médico", "emoji": "🩺", "stage": 3,
         "topic": "salud_cuerpo",
         "scene": "No te sientes bien y vas al médico.",
         "scene_en": "You do not feel well and you go to the doctor.",
@@ -362,7 +362,7 @@ MISSIONS = [
         ],
     },
     {
-        "slug": "entrevista", "title": "Entrevista de Trabajo", "emoji": "💼", "stage": 4,
+        "slug": "entrevista", "image_query": "job interview office", "title": "Entrevista de Trabajo", "emoji": "💼", "stage": 4,
         "topic": "trabajo_estudios",
         "scene": "Tienes una entrevista para un trabajo que quieres mucho.",
         "scene_en": "You have an interview for a job you really want.",
@@ -380,6 +380,49 @@ MISSIONS = [
 MISSION_TAG = "LOGRADOS"
 _MISSION_TAG_RE = re.compile(r"\[\[\s*" + MISSION_TAG + r"\s*:\s*([^\]]*)\]\]", re.IGNORECASE)
 _ANY_TAG_RE = re.compile(r"\s*\[\[[^\]]*\]\]")
+
+
+# ── Pictures ──────────────────────────────────────────────────────────────────────
+# The tutor names one or two picturable words per reply in a hidden tag. The English
+# search term is only used to find a photo; the learner never sees it.
+IMAGE_TAG = "IMAGEN"
+_IMAGE_TAG_RE = re.compile(r"\[\[\s*IM[AÁ]GEN(?:ES)?\s*:\s*([^\]]*)\]\]", re.IGNORECASE)
+MAX_IMAGES_PER_REPLY = 2
+
+IMAGE_PROMPT = f"""
+## 🖼️ FOTOS PARA EL ALUMNO
+Al final de CADA respuesta escribe, en una línea aparte, [[{IMAGE_TAG}: ...]] con 1 o 2 palabras de tu respuesta que se pueden mostrar con una foto (cosas, comida, animales, lugares, personas, acciones fáciles de ver). Elige las palabras más útiles o nuevas para el alumno y no repitas palabras que ya mostraste.
+Formato de cada palabra: palabra en español / búsqueda en inglés para la foto / un emoji. Separa las palabras con punto y coma.
+Ejemplo: [[{IMAGE_TAG}: la manzana / red apple / 🍎; el perro / dog / 🐶]]
+Si ninguna palabra se puede mostrar con una foto, escribe [[{IMAGE_TAG}: 0]].
+Nunca menciones esa línea. La búsqueda en inglés es solo para el sistema: el alumno no la ve, así que no rompe ninguna regla de idioma.
+"""
+
+
+def parse_image_words(raw: str) -> list[dict]:
+    """Picturable words the tutor tagged: [{"word": es, "query": en, "emoji": str}]."""
+    words = []
+    for match in _IMAGE_TAG_RE.finditer(raw):
+        for item in re.split(r"[;\n]", match.group(1)):
+            parts = [part.strip() for part in item.split("/")]
+            if len(parts) < 2 or not parts[0] or not parts[1]:
+                continue  # "0", or a malformed entry
+            words.append({
+                "word": parts[0][:40],
+                "query": parts[1][:60],
+                "emoji": parts[2][:8] if len(parts) > 2 else "",
+            })
+    return words[:MAX_IMAGES_PER_REPLY]
+
+
+def image_tag(words=()) -> str:
+    """The hidden picture tag, in the format the tutor is asked to write."""
+    body = "; ".join(" / ".join(filter(None, (w["word"], w["query"], w["emoji"]))) for w in words)
+    return f"[[{IMAGE_TAG}: {body or '0'}]]"
+
+
+def strip_mission_tags(text: str) -> str:
+    return _MISSION_TAG_RE.sub("", text).strip()
 
 
 def get_mission(slug: str) -> dict | None:

@@ -16,6 +16,7 @@ You speak Spanish → the AI tutor responds in Spanish → you learn by doing.
 - **🔊 Spanish voice**: Browser TTS (no GPU needed) or optional VibeVoice TTS for better quality
 - **💡 Gentle corrections**: The tutor corrects without breaking conversation flow
 - **🇪🇸 Spanish-only mode**: A toggle that makes the tutor never use English — it rephrases in simpler Spanish instead of translating (Direct Method)
+- **🖼️ Pictures**: New picturable words appear as photo cards under the tutor's reply (tap to hear the word), and each mission gets a scene photo. Uses free Pexels stock photos; falls back to emoji without a key
 - **🎯 Missions**: Task-based role-plays (order at a café, haggle at the market, check in to a hotel) with three objectives you tick off by speaking
 - **📊 Progress tracking**: Word count, message count, topics mastered
 
@@ -132,6 +133,7 @@ Set these environment variables (or they'll be prompted):
 |----------|---------|-------------|
 | `OPENROUTER_API_KEY` | — | **Required**. Your OpenRouter API key |
 | `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | LLM model for the tutor |
+| `PEXELS_API_KEY` | — | Optional. Free key from https://www.pexels.com/api/ for stock photos; emoji are used without it |
 | `VIBEVOICE_URL` | — | Optional VibeVoice TTS server URL |
 | `PORT` | `8080` | Server port |
 

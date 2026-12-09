@@ -75,6 +75,24 @@ if [ -z "$VIBEVOICE_URL" ]; then
   fi
 fi
 
+# Optional stock photos (Pexels)
+if [ -z "$PEXELS_API_KEY" ]; then
+  echo ""
+  echo -e "${CYAN}🖼️  Pictures${NC}"
+  echo -e "   A free Pexels key shows a photo for new words and mission scenes."
+  echo -e "   Get one at ${CYAN}https://www.pexels.com/api/${NC} — skip to use emoji only."
+  echo ""
+  echo -n "   Pexels API key (press Enter to skip): "
+  read -r pexels_key
+  if [ -n "$pexels_key" ]; then
+    echo "PEXELS_API_KEY=$pexels_key" >> .env
+    export PEXELS_API_KEY="$pexels_key"
+    echo -e "${GREEN}   ✓ Stock photos enabled${NC}"
+  else
+    echo -e "   ${YELLOW}→ Using emoji for pictures${NC}"
+  fi
+fi
+
 echo ""
 echo -e "${GREEN}🚀 Starting Copiloto Español...${NC}"
 echo -e "   Open: ${CYAN}http://localhost:8080${NC}"

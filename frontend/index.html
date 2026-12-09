@@ -752,6 +752,48 @@
 
   .close-btn:hover { background: var(--accent-soft); }
 
+  /* ── Pictures ── */
+  .word-pics { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .word-pic {
+    width: 112px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.2s;
+  }
+  .word-pic:hover { border-color: var(--accent); }
+  .word-pic .pic {
+    width: 100%;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 44px;
+    background: rgba(108,99,255,0.08);
+  }
+  .word-pic .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .word-pic .caption { display: block; padding: 5px 6px; font-size: 13px; font-weight: 600; }
+  .pic-credit { margin-top: 4px; font-size: 10px; color: var(--text-muted); }
+  .pic-credit a { color: inherit; }
+
+  .mission-body { display: flex; gap: 12px; align-items: flex-start; }
+  .mission-body .mission-main { flex: 1; min-width: 0; }
+  .mission-pic {
+    width: 72px; height: 72px;
+    flex-shrink: 0;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    display: none;
+  }
+  .mission-pic.visible { display: block; }
+  .mission-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
   /* ── Toggle switch ── */
   .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; margin-left: 12px; }
   .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
@@ -955,11 +997,16 @@
 
   <!-- Active mission -->
   <div class="mission-card" id="missionCard">
-    <div class="mission-head">
-      <span class="mc-title" id="missionTitle"></span>
-      <button id="missionExit">Salir</button>
+    <div class="mission-body">
+      <div class="mission-pic" id="missionPic"></div>
+      <div class="mission-main">
+        <div class="mission-head">
+          <span class="mc-title" id="missionTitle"></span>
+          <button id="missionExit">Salir</button>
+        </div>
+        <div class="mission-scene" id="missionScene"></div>
+      </div>
     </div>
-    <div class="mission-scene" id="missionScene"></div>
     <ul class="mission-objectives" id="missionObjectives"></ul>
   </div>
 
@@ -1112,6 +1159,7 @@ const missionTitle = $('missionTitle');
 const missionScene = $('missionScene');
 const missionObjectives = $('missionObjectives');
 const missionExit = $('missionExit');
+const missionPic = $('missionPic');
 
 // Stage elements
 const stageBar = $('stageBar');
@@ -1346,7 +1394,7 @@ async function sendToTutor(text) {
     state.lastReply = data.reply;
     state.conversationCount = (state.conversationCount || 0) + 1;
 
-    addMessage(data.reply, 'assistant', data.correction, data.new_words);
+    addMessage(data.reply, 'assistant', data.correction, data.new_words, data.images);
 
     // Update word count
     state.wordCount += (data.new_words?.length || 0);
@@ -1396,7 +1444,7 @@ async function sendToTutor(text) {
 }
 
 // ── UI: Messages ───────────────────────────────────────────────────────────────
-function addMessage(text, role, correction, newWords) {
+function addMessage(text, role, correction, newWords, images) {
   const ph = $('placeholder'); // re-query: reset replaces the element
   if (ph) ph.style.display = 'none';
   state.messages.push({ role, text });
@@ -1431,10 +1479,84 @@ function addMessage(text, role, correction, newWords) {
     bubble.appendChild(words);
   }
 
+  if (images && images.length) addWordPictures(bubble, images);
+
   div.appendChild(avatar);
   div.appendChild(bubble);
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+// ── UI: Pictures ───────────────────────────────────────────────────────────────
+// One lookup per search term per page load; the server caches across sessions.
+const imageLookups = new Map();
+
+function fetchImage(query) {
+  if (!imageLookups.has(query)) {
+    imageLookups.set(query, fetch(`/api/image?q=${encodeURIComponent(query)}`)
+      .then(res => res.json())
+      .then(data => data.image)
+      .catch(() => null));
+  }
+  return imageLookups.get(query);
+}
+
+function photoElement(image, alt) {
+  const img = document.createElement('img');
+  img.src = image.url;
+  img.alt = alt;
+  if (image.photographer) img.title = `Foto: ${image.photographer} (Pexels)`;
+  return img;
+}
+
+// Picture cards under a tutor message: the emoji shows at once, the photo replaces it
+// when it arrives. No English is shown. Tapping a card says the word.
+function addWordPictures(bubble, images) {
+  const row = document.createElement('div');
+  row.className = 'word-pics';
+  const credit = document.createElement('div');
+  credit.className = 'pic-credit';
+
+  images.forEach(item => {
+    const card = document.createElement('button');
+    card.className = 'word-pic';
+    card.title = 'Escuchar';
+
+    const pic = document.createElement('span');
+    pic.className = 'pic';
+    pic.textContent = item.emoji || '🖼️';
+
+    const caption = document.createElement('span');
+    caption.className = 'caption';
+    caption.textContent = item.word;
+
+    card.append(pic, caption);
+    card.addEventListener('click', () => speak(item.word));
+    row.appendChild(card);
+
+    fetchImage(item.query).then(image => {
+      if (!image) {
+        if (!item.emoji) card.remove(); // nothing to show for this word
+        return;
+      }
+      const img = photoElement(image, item.word);
+      img.addEventListener('load', () => {
+        pic.textContent = '';
+        pic.appendChild(img);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        if (!credit.firstChild) {
+          const link = document.createElement('a');
+          link.href = 'https://www.pexels.com';
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = 'Fotos de Pexels';
+          credit.appendChild(link);
+        }
+      });
+    });
+  });
+
+  bubble.append(row, credit);
 }
 
 // ── UI: Topics ─────────────────────────────────────────────────────────────────
@@ -1607,6 +1729,18 @@ function renderMission() {
 
   const showEnglish = !state.spanishOnly;
   missionCard.classList.toggle('completed', m.completed);
+
+  // Scene photo (kept across re-renders of the same mission)
+  if (missionPic.dataset.slug !== m.slug) {
+    missionPic.dataset.slug = m.slug;
+    missionPic.classList.remove('visible');
+    missionPic.textContent = '';
+    fetchImage(m.image_query).then(image => {
+      if (!image || missionPic.dataset.slug !== m.slug) return;
+      missionPic.appendChild(photoElement(image, m.title));
+      missionPic.classList.add('visible');
+    });
+  }
   missionTitle.textContent = `${m.emoji} ${m.completed ? '¡Misión cumplida!' : 'Misión'}: ${m.title}`;
   missionExit.textContent = m.completed ? 'Cerrar' : 'Salir';
 
