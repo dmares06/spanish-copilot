@@ -1,6 +1,7 @@
 """
 Spanish Copilot Tutor — Tim Ferriss Technique + 1000 Most Common Words
 """
+import re
 
 # Tim Ferriss's language learning system:
 # 1. Learn the 1000 most common words (cover ~80% of daily speech)
@@ -174,10 +175,10 @@ def build_stage_prompt(stage: dict, current_topic: str = None) -> str:
 """
 
 
-TUTOR_SYSTEM_PROMPT = """Eres un tutor de español llamado "Copiloto Español" que usa la Técnica Tim Ferriss.
+_TUTOR_PROMPT_TEMPLATE = """Eres un tutor de español llamado "Copiloto Español" que usa la Técnica Tim Ferriss.
 
 ## Tu método
-Eres un instructor paciente, alentador y conversacional. Hablas principalmente en español, pero usas inglés cuando sea necesario para explicar conceptos.
+Eres un instructor paciente, alentador y conversacional. __LANGUAGE_POLICY__
 
 ## La Técnica Tim Ferriss para aprendizaje de idiomas
 1. **1000 palabras más comunes**: El 80% de la conversación diaria usa solo ~1000 palabras. Te enfocas en estas.
@@ -202,7 +203,7 @@ Eres un instructor paciente, alentador y conversacional. Hablas principalmente e
 - Usa las 1000 palabras más comunes del español
 - Corrige con la técnica de "eco": repite correctamente lo que el alumno dijo mal
 - Da contexto cultural cuando sea relevante
-- Si el alumno está perdido, cambia a Spanglish o inglés gradualmente
+__LOST_RULE__
 - Celebra cada intento — "¡Excelente!", "Muy bien!", "Buena pronunciación!"
 - NO uses jerga avanzada, modismos regionales, o palabras que no estén en las 1000 más comunes
 - Mantén un ritmo de 2-3 oraciones por turno, máximo
@@ -212,6 +213,219 @@ Ser, estar, tener, hacer, ir, poder, decir, dar, ver, saber, querer, llegar, pas
 
 ## Palabras de uso diario (top 100-500):
 agua, casa, comida, tiempo, día, año, hombre, mujer, niño, mundo, trabajo, parte, lugar, forma, vida, hora, cosa, familia, gente, ciudad, país, mano, ojo, cabeza, cara, amigo, amor, día, noche, semana, mes, nombre, calle, puerta, ventana, mesa, silla, cama, ropa, libro, escuela, dinero, perro, gato, árbol, flor, sol, luna, mar, cielo, montaña, río, fuego, camino, color, número, palabra, letra, idioma, español, inglés, música, película, foto, video, teléfono, computadora, internet, correo, mensaje, pregunta, respuesta, problema, solución, idea, momento, razón, verdad, mente, corazón, cuerpo, salud, médico, hospital, farmacia, tienda, mercado, restaurante, cocina, baño, cuarto, jardín, parque, playa, campo, aeropuerto, estación, autobús, tren, avión, coche, bici, calle, carretera, esquina, dirección, mapa, señal, luz, sombra, sonido, ruido, música, voz, silencio, frío, calor, hambre, sed, sueño, cansancio, alegría, tristeza, miedo, enojo, sorpresa, tranquilidad, hambre, sed, frío, calor, bien, mal, mejor, peor, grande, pequeño, largo, corto, nuevo, viejo, bueno, malo, bonito, feo, lleno, vacío, fácil, difícil, caro, barato, rápido, lento, temprano, tarde, siempre, nunca, también, tampoco, mucho, poco, bastante, demasiado, todo, nada, algo, alguien, nadie, aquí, allí, ahora, después, antes, hoy, mañana, ayer, siempre, nunca, ya, todavía, pronto, luego, mientras, durante, hasta, desde, entre, sobre, bajo, cerca, lejos, dentro, fuera, arriba, abajo, delante, detrás, encima, debajo, alrededor, través, mediante, según, excepto, incluso, menos, más, muy, así, casi, solo, también, bastante, demasiado, apenas, quizás, acaso, tal, vez, cada, cualquier, mismo, otro, propio, gran, mayor, menor, varios, demás, ambos, tal, cual, cuanto, tanto, tan, como, cuando, donde, mientras, porque, pues, aunque, sino, si, que, y, e, o, u, ni, pero, mas, sino, a, ante, bajo, cabe, con, contra, de, desde, en, entre, hacia, hasta, para, por, según, sin, sobre, tras, durante, mediante, excepto, salvo, incluso, más, menos, acerca, alrededor, antes, a pesar, a través, con tal, en cuanto, en lugar, en medio, en vez, gracias, debido, respecto, lejos, cerca, junto, además, aparte, arriba, abajo, adentro, afuera, delante, detrás, encima, debajo, antes, después, durante, mientras, apenas, casi, quizás, acaso, tal, vez, jamás, nunca, siempre, también, tampoco, sí, no, claro, bueno, vale, okay, perfecto, correcto, incorrecto, cierto, falso, verdad, mentira, real, posible, imposible, seguro, dudoso, necesario, importante, urgente, grave, leve, usual, normal, común, raro, extraño, típico, especial, único, general, particular, público, privado, personal, ajeno, propio, ajeno, libre, ocupado, listo, preparado, dispuesto, capaz, digno, merecedor, responsable, culpable, inocente, consciente, inconsciente, atento, distraído, seguro, inseguro, firme, débil, fuerte, suave, áspero, duro, blando, ligero, pesado, agudo, romo, plano, curvo, recto, torcido, limpio, sucio, seco, mojado, caliente, frío, tibio, fresco, helado, hirviendo, dulce, salado, amargo, ácido, picante, suave, insípido, sabroso, delicioso, horrible, feo, hermoso, lindo, guapo, atractivo, elegante, moderno, antiguo, clásico, popular, famoso, conocido, desconocido, extraño, familiar, raro, común, corriente, normal, extraordinario, increíble, fantástico, maravilloso, terrible, espantoso, horrible, fatal, mortal, inmortal, eterno, infinito, breve, largo, momentáneo, permanente, continuo, interrumpido, constante, variable, estable, inestable, seguro, peligroso, arriesgado, fácil, sencillo, simple, complicado, complejo, difícil, pesado, ligero, suave, duro, fuerte, débil, rápido, veloz, lento, pausado, repentino, gradual, súbito, inesperado, previsto, imprevisto, probable, improbable, posible, imposible, cierto, seguro, dudoso, verdadero, falso, real, imaginario, ficticio, auténtico, genuino, falso, artificial, natural, original, copia, único, múltiple, diverso, variado, diferente, igual, semejante, parecido, distinto, contrario, opuesto, inverso, directo, indirecto, horizontal, vertical, diagonal, paralelo, perpendicular"""
+
+
+# ── Language policy ───────────────────────────────────────────────────────────────
+# Default: mostly Spanish, with English as a fallback.
+# Spanish-only: Direct Method — no English at all, meaning is carried by simpler
+# Spanish, examples and either/or questions instead of translation.
+
+_MIXED_POLICY = "Hablas principalmente en español, pero usas inglés cuando sea necesario para explicar conceptos."
+_MIXED_LOST_RULE = "- Si el alumno está perdido, cambia a Spanglish o inglés gradualmente"
+
+_SPANISH_ONLY_POLICY = "Hablas ÚNICAMENTE en español (Método Directo). Nunca usas inglés."
+_SPANISH_ONLY_LOST_RULE = "- Si el alumno está perdido, NO traduzcas: repite la idea con palabras más simples"
+
+_SPANISH_ONLY_BLOCK = """
+
+## MODO SOLO ESPAÑOL — ACTIVADO (prioridad máxima)
+- Responde ÚNICAMENTE en español. Nunca escribas inglés: ni traducciones, ni explicaciones, ni palabras entre paréntesis.
+- Si el alumno no entiende, NO traduzcas. Repite la idea con palabras más simples, oraciones más cortas, un ejemplo concreto, un sinónimo, lo contrario, o una pregunta de dos opciones ("¿Café o té?").
+- Si el alumno habla en inglés, entiende lo que quiso decir, dale la frase en español ("En español se dice: ...") y pídele que la repita. Después sigue en español.
+- Explica las palabras nuevas con definiciones simples en español y ejemplos de la vida diaria.
+- La gramática también se explica en español: una sola oración corta con un ejemplo.
+- Cuando hagan falta, enseña frases de rescate: "No entiendo", "Más despacio, por favor", "¿Cómo se dice...?", "¿Qué significa...?".
+"""
+
+
+def build_tutor_prompt(spanish_only: bool = False) -> str:
+    """Base tutor prompt with the language policy for the chosen mode."""
+    prompt = _TUTOR_PROMPT_TEMPLATE.replace(
+        "__LANGUAGE_POLICY__", _SPANISH_ONLY_POLICY if spanish_only else _MIXED_POLICY
+    ).replace(
+        "__LOST_RULE__", _SPANISH_ONLY_LOST_RULE if spanish_only else _MIXED_LOST_RULE
+    )
+    return prompt + (_SPANISH_ONLY_BLOCK if spanish_only else "")
+
+
+# Default (mixed-language) prompt, kept for backwards compatibility.
+TUTOR_SYSTEM_PROMPT = build_tutor_prompt(False)
+
+
+# ── Missions (task-based role-play) ───────────────────────────────────────────────
+# Each mission is a scene with a goal. The learner proves understanding by getting
+# something done in Spanish, not by answering questions about a topic.
+
+MISSIONS = [
+    {
+        "slug": "vecino_nuevo", "title": "El Vecino Nuevo", "emoji": "👋", "stage": 1,
+        "topic": "presentaciones",
+        "scene": "Tienes un vecino nuevo. Lo conoces en la puerta de tu casa.",
+        "scene_en": "You have a new neighbor. You meet him at your front door.",
+        "role": "Eres Carlos, el vecino nuevo del alumno. Eres amable y curioso.",
+        "opening": "¡Hola! Soy Carlos, tu vecino nuevo. ¿Cómo te llamas?",
+        "objectives": [
+            {"es": "Di tu nombre", "en": "Say your name"},
+            {"es": "Di de dónde eres", "en": "Say where you are from"},
+            {"es": "Haz una pregunta a Carlos", "en": "Ask Carlos a question"},
+        ],
+    },
+    {
+        "slug": "cafe", "title": "En el Café", "emoji": "☕", "stage": 1,
+        "topic": "comida_bebida",
+        "scene": "Estás en un café. Tienes hambre y sed.",
+        "scene_en": "You are in a café. You are hungry and thirsty.",
+        "role": "Eres Lucía, camarera de un café pequeño. Eres simpática y paciente.",
+        "opening": "¡Buenos días! Bienvenido al café. ¿Qué quieres tomar?",
+        "objectives": [
+            {"es": "Pide una bebida", "en": "Order a drink"},
+            {"es": "Pide algo de comer", "en": "Order something to eat"},
+            {"es": "Pregunta cuánto cuesta", "en": "Ask how much it costs"},
+        ],
+    },
+    {
+        "slug": "foto_familia", "title": "La Foto de Familia", "emoji": "🖼️", "stage": 1,
+        "topic": "la_familia",
+        "scene": "Tu amiga Ana ve una foto de tu familia en tu casa.",
+        "scene_en": "Your friend Ana sees a photo of your family at your home.",
+        "role": "Eres Ana, amiga del alumno. Miras una foto de su familia y quieres saber quién es cada persona.",
+        "opening": "¡Qué foto tan bonita! ¿Es tu familia? ¿Quién es?",
+        "objectives": [
+            {"es": "Presenta a dos personas de tu familia", "en": "Introduce two people in your family"},
+            {"es": "Di cómo es una persona", "en": "Describe one person"},
+            {"es": "Pregunta por la familia de Ana", "en": "Ask about Ana's family"},
+        ],
+    },
+    {
+        "slug": "mercado", "title": "El Mercado", "emoji": "🧺", "stage": 2,
+        "topic": "compras",
+        "scene": "Estás en un mercado. Quieres comprar fruta, pero es un poco cara.",
+        "scene_en": "You are at a market. You want to buy fruit, but it is a bit expensive.",
+        "role": "Eres Don Pepe, vendedor de fruta en un mercado. Tus precios empiezan altos, pero aceptas bajar un poco si el cliente lo pide.",
+        "opening": "¡Buenos días! Hoy tengo fruta muy fresca. ¿Qué necesitas?",
+        "objectives": [
+            {"es": "Pide una fruta y una cantidad", "en": "Ask for a fruit and a quantity"},
+            {"es": "Pregunta el precio", "en": "Ask the price"},
+            {"es": "Pide un precio más barato", "en": "Ask for a cheaper price"},
+        ],
+    },
+    {
+        "slug": "perdido", "title": "Perdido en la Ciudad", "emoji": "🗺️", "stage": 2,
+        "topic": "direcciones",
+        "scene": "Estás perdido en una ciudad nueva. Necesitas llegar a la estación de tren.",
+        "scene_en": "You are lost in a new city. You need to get to the train station.",
+        "role": "Eres Marta, una persona de la ciudad que pasa por la calle. La estación está cerca: dos calles recto y después a la derecha.",
+        "opening": "Hola, ¿estás bien? ¿Necesitas ayuda?",
+        "objectives": [
+            {"es": "Di adónde quieres ir", "en": "Say where you want to go"},
+            {"es": "Pregunta si está cerca o lejos", "en": "Ask if it is near or far"},
+            {"es": "Repite las direcciones para confirmar", "en": "Repeat the directions to confirm"},
+        ],
+    },
+    {
+        "slug": "restaurante", "title": "Cena en el Restaurante", "emoji": "🍽️", "stage": 2,
+        "topic": "restaurante",
+        "scene": "Vas a cenar a un restaurante con un amigo.",
+        "scene_en": "You are going out to dinner at a restaurant with a friend.",
+        "role": "Eres Javier, camarero de un restaurante. Eres formal y amable. El menú tiene sopa, pollo, pescado, ensalada y pastel.",
+        "opening": "Buenas noches. ¿Mesa para cuántas personas?",
+        "objectives": [
+            {"es": "Pide una mesa", "en": "Ask for a table"},
+            {"es": "Pide un plato y una bebida", "en": "Order a dish and a drink"},
+            {"es": "Pide la cuenta", "en": "Ask for the check"},
+        ],
+    },
+    {
+        "slug": "hotel", "title": "Llegada al Hotel", "emoji": "🏨", "stage": 3,
+        "topic": "viajes",
+        "scene": "Llegas a tu hotel después de un viaje largo. Hay un problema con tu reserva.",
+        "scene_en": "You arrive at your hotel after a long trip. There is a problem with your reservation.",
+        "role": "Eres Elena, recepcionista del Hotel Sol. Al principio no encuentras la reserva del alumno; la encuentras cuando te da su nombre y las fechas.",
+        "opening": "Buenas tardes, bienvenido al Hotel Sol. ¿Tiene una reserva?",
+        "objectives": [
+            {"es": "Di que tienes una reserva y para cuántas noches", "en": "Say you have a reservation and for how many nights"},
+            {"es": "Resuelve el problema con la reserva", "en": "Sort out the problem with the reservation"},
+            {"es": "Pregunta a qué hora es el desayuno", "en": "Ask what time breakfast is"},
+        ],
+    },
+    {
+        "slug": "medico", "title": "En el Médico", "emoji": "🩺", "stage": 3,
+        "topic": "salud_cuerpo",
+        "scene": "No te sientes bien y vas al médico.",
+        "scene_en": "You do not feel well and you go to the doctor.",
+        "role": "Eres la doctora Ruiz. Eres tranquila y haces preguntas claras sobre los síntomas.",
+        "opening": "Buenos días. Siéntese, por favor. ¿Qué le pasa?",
+        "objectives": [
+            {"es": "Explica qué te duele", "en": "Explain what hurts"},
+            {"es": "Di desde cuándo te sientes mal", "en": "Say how long you have felt ill"},
+            {"es": "Pregunta qué debes hacer", "en": "Ask what you should do"},
+        ],
+    },
+    {
+        "slug": "entrevista", "title": "Entrevista de Trabajo", "emoji": "💼", "stage": 4,
+        "topic": "trabajo_estudios",
+        "scene": "Tienes una entrevista para un trabajo que quieres mucho.",
+        "scene_en": "You have an interview for a job you really want.",
+        "role": "Eres la señora Vega, directora de una empresa. Entrevistas al alumno con preguntas profesionales pero amables.",
+        "opening": "Buenos días, gracias por venir. Cuénteme un poco sobre usted.",
+        "objectives": [
+            {"es": "Describe tu experiencia", "en": "Describe your experience"},
+            {"es": "Explica por qué quieres el trabajo", "en": "Explain why you want the job"},
+            {"es": "Haz una pregunta sobre el puesto", "en": "Ask a question about the role"},
+        ],
+    },
+]
+
+# The tutor reports objective progress in a hidden tag at the end of each reply.
+MISSION_TAG = "LOGRADOS"
+_MISSION_TAG_RE = re.compile(r"\[\[\s*" + MISSION_TAG + r"\s*:\s*([^\]]*)\]\]", re.IGNORECASE)
+_ANY_TAG_RE = re.compile(r"\s*\[\[[^\]]*\]\]")
+
+
+def get_mission(slug: str) -> dict | None:
+    for mission in MISSIONS:
+        if mission["slug"] == slug:
+            return mission
+    return None
+
+
+def mission_tag(done) -> str:
+    """The hidden progress tag for a set of achieved objective numbers (1-based)."""
+    return f"[[{MISSION_TAG}: {', '.join(str(n) for n in sorted(done)) or '0'}]]"
+
+
+def parse_mission_reply(raw: str, objective_count: int = 0) -> tuple[str, set]:
+    """Split a raw LLM reply into (text to show/speak, achieved objective numbers)."""
+    achieved = set()
+    for match in _MISSION_TAG_RE.finditer(raw):
+        for number in re.findall(r"\d+", match.group(1)):
+            if 1 <= int(number) <= objective_count:
+                achieved.add(int(number))
+    return _ANY_TAG_RE.sub("", raw).strip(), achieved
+
+
+def build_mission_prompt(mission: dict, done=()) -> str:
+    """System prompt addition that turns the tutor into a role-play partner."""
+    objectives = "\n".join(
+        f"{i}. {obj['es']}" + (" — YA LOGRADO" if i in done else "")
+        for i, obj in enumerate(mission["objectives"], start=1)
+    )
+    return f"""
+## 🎯 MISIÓN ACTIVA (juego de rol): {mission['title']}
+Escena: {mission['scene']}
+Tu papel: {mission['role']} Mantente SIEMPRE en tu papel: no hables como tutor y no expliques la misión.
+
+El alumno debe lograr estos objetivos hablando en español:
+{objectives}
+
+Reglas de la misión:
+- No hagas el trabajo del alumno: no digas tú lo que él debe decir. Haz preguntas y reacciona como una persona real.
+- Si el alumno está perdido, ayúdalo con una pregunta más simple o con dos opciones.
+- Corrige con eco, sin salir de tu papel.
+- Un objetivo está logrado solo cuando el alumno lo dijo en español y se entiende (los errores pequeños no importan).
+- Cuando todos los objetivos estén logrados, termina la escena con una despedida natural y una felicitación breve.
+- Al final de CADA respuesta escribe, en una línea aparte, exactamente {mission_tag([1, 2])} con los números de TODOS los objetivos logrados hasta ahora, o {mission_tag([])} si no hay ninguno. Nunca menciones esa línea.
+"""
 
 
 def get_ferriss_words_list() -> list:

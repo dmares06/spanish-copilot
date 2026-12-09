@@ -15,6 +15,8 @@ You speak Spanish → the AI tutor responds in Spanish → you learn by doing.
 - **📚 15 curated topics**: From "Presentaciones" to "Planes para el Futuro"
 - **🔊 Spanish voice**: Browser TTS (no GPU needed) or optional VibeVoice TTS for better quality
 - **💡 Gentle corrections**: The tutor corrects without breaking conversation flow
+- **🇪🇸 Spanish-only mode**: A toggle that makes the tutor never use English — it rephrases in simpler Spanish instead of translating (Direct Method)
+- **🎯 Missions**: Task-based role-plays (order at a café, haggle at the market, check in to a hotel) with three objectives you tick off by speaking
 - **📊 Progress tracking**: Word count, message count, topics mastered
 
 ## 🚀 Quick Start
@@ -42,6 +44,8 @@ The script will:
 | **Replay audio** | Click 🔊 or press **L** |
 | **Type instead** | Click ⌨️ or press **T** |
 | **Change topic** | Click a topic chip or 📚 to browse all |
+| **Start a mission** | Click 🎯 and pick a role-play; "Salir" leaves it |
+| **Spanish-only mode** | Click the 🇪🇸 "Solo español" pill, or toggle it in ⚙️ |
 | **Reset conversation** | Click 🔄 or press **R** |
 | **Settings** | ⚙️ to change language, voice speed, model |
 

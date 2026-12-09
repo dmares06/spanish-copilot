@@ -604,6 +604,8 @@
     display: flex;
     gap: 12px;
     justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
     padding: 2px 0;
   }
 
@@ -750,7 +752,133 @@
 
   .close-btn:hover { background: var(--accent-soft); }
 
+  /* ── Toggle switch ── */
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; margin-left: 12px; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+  .switch .slider {
+    position: absolute; inset: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: all 0.2s;
+  }
+  .switch .slider::before {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: all 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--green-bg); border-color: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: var(--green); }
+  .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Quick toggle in the stats row */
+  .mode-pill {
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .mode-pill:hover { border-color: rgba(108,99,255,0.35); color: var(--text-soft); }
+  .mode-pill.on { border-color: var(--green); background: var(--green-bg); color: var(--green); font-weight: 600; }
+
+  /* ── Missions ── */
+  .missions-panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    position: absolute;
+    top: 60px; left: 0; right: 0;
+    z-index: 20;
+    box-shadow: var(--shadow);
+    animation: slideDown 0.2s ease;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .missions-panel.visible { display: block; }
+  .missions-panel h3 { font-size: 14px; margin-bottom: 4px; color: var(--text); }
+  .missions-panel .panel-desc { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+
+  .mission-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 4px;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .mission-item:last-child { border-bottom: none; }
+  .mission-item:hover { background: var(--surface-hover); }
+  .mission-item.locked { opacity: 0.4; cursor: not-allowed; }
+  .mission-item .mi-icon { font-size: 20px; width: 28px; text-align: center; flex-shrink: 0; }
+  .mission-item .mi-info { flex: 1; min-width: 0; }
+  .mission-item .mi-name { font-size: 13px; font-weight: 500; color: var(--text); }
+  .mission-item .mi-desc { font-size: 11px; color: var(--text-muted); }
+  .mission-item .mi-status { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600; flex-shrink: 0; background: rgba(108,99,255,0.15); color: var(--accent-soft); }
+  .mission-item .mi-status.done { background: var(--green-bg); color: var(--green); }
+
+  .mission-card {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+  }
+  .mission-card.visible { display: block; }
+  .mission-card.completed { border-color: var(--green); }
+  .mission-head { display: flex; align-items: center; gap: 8px; }
+  .mission-head .mc-title { flex: 1; font-size: 13px; font-weight: 600; color: var(--gold); }
+  .mission-card.completed .mc-title { color: var(--green); }
+  .mission-head button {
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .mission-head button:hover { color: var(--text); border-color: rgba(108,99,255,0.35); }
+  .mission-scene { font-size: 12px; color: var(--text-soft); margin-top: 4px; }
+  .mission-card .hint { font-size: 11px; color: var(--text-muted); font-style: italic; }
+  .mission-objectives { list-style: none; margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .mission-objectives li { display: flex; gap: 8px; font-size: 12px; color: var(--text-soft); line-height: 1.35; }
+  .mission-objectives .check {
+    width: 16px; height: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+    border: 1px solid var(--text-muted);
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: transparent;
+  }
+  .mission-objectives li.done .check { background: var(--green); border-color: var(--green); color: #0f0f1a; }
+  .mission-objectives li.done .obj-es { color: var(--green); }
+
   @media (max-width: 500px) {
+    .header .badge { display: none; }
     body { padding: 12px; }
     .app { width: 100%; }
     .chat-box { min-height: 220px; max-height: 42vh; padding: 12px; }
@@ -773,6 +901,7 @@
     </div>
     <div class="header-actions">
       <span class="badge">Tim Ferriss</span>
+      <button class="header-btn" id="missionsBtn" title="Misiones">🎯</button>
       <button class="header-btn" id="topicsBtn" title="Topics">📚</button>
       <button class="header-btn" id="settingsBtn" title="Settings">⚙️</button>
       <button class="header-btn" id="resetBtn" title="Reset conversation">🔄</button>
@@ -818,8 +947,21 @@
   <!-- Topics panel -->
   <div class="topics-panel" id="topicsPanel"></div>
 
+  <!-- Missions panel -->
+  <div class="missions-panel" id="missionsPanel"></div>
+
   <!-- Topic bar -->
   <div class="topic-bar" id="topicBar"></div>
+
+  <!-- Active mission -->
+  <div class="mission-card" id="missionCard">
+    <div class="mission-head">
+      <span class="mc-title" id="missionTitle"></span>
+      <button id="missionExit">Salir</button>
+    </div>
+    <div class="mission-scene" id="missionScene"></div>
+    <ul class="mission-objectives" id="missionObjectives"></ul>
+  </div>
 
   <!-- Chat -->
   <div class="chat-box" id="chatBox">
@@ -854,6 +996,7 @@
     <div class="stat"><span class="label">Mensajes:</span> <strong id="msgCount">0</strong></div>
     <div class="stat"><span class="label">Palabras:</span> <strong id="wordCount">0</strong></div>
     <div class="stat"><span class="label">Temas:</span> <strong id="topicCount">0</strong></div>
+    <button class="mode-pill" id="spanishOnlyPill" aria-pressed="false" title="Solo español: el tutor nunca usa inglés">🇪🇸 Solo español</button>
   </div>
 </div>
 
@@ -861,6 +1004,16 @@
 <div class="settings-overlay" id="settingsOverlay">
   <div class="settings-panel">
     <h2>⚙️ Configuración</h2>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">🇪🇸 Solo español</div>
+        <div class="setting-desc">El tutor nunca usa inglés: explica con palabras más simples en vez de traducir</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="spanishOnlyToggle" aria-label="Solo español">
+        <span class="slider"></span>
+      </label>
+    </div>
     <div class="setting-item">
       <div>
         <div class="setting-label">🎤 Entrada de voz</div>
@@ -923,6 +1076,8 @@ const state = {
   allStages: [],
   progress: null,
   justLeveledUp: false,
+  spanishOnly: localStorage.getItem('spanishOnly') === '1',
+  mission: null,
 };
 
 // ── DOM refs ───────────────────────────────────────────────────────────────────
@@ -948,6 +1103,15 @@ const langSelect = $('langSelect');
 const rateSelect = $('rateSelect');
 const modelSelect = $('modelSelect');
 const resetBtn = $('resetBtn');
+const spanishOnlyToggle = $('spanishOnlyToggle');
+const spanishOnlyPill = $('spanishOnlyPill');
+const missionsBtn = $('missionsBtn');
+const missionsPanel = $('missionsPanel');
+const missionCard = $('missionCard');
+const missionTitle = $('missionTitle');
+const missionScene = $('missionScene');
+const missionObjectives = $('missionObjectives');
+const missionExit = $('missionExit');
 
 // Stage elements
 const stageBar = $('stageBar');
@@ -1175,7 +1339,7 @@ async function sendToTutor(text) {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, session_id: state.sessionId }),
+      body: JSON.stringify({ text, session_id: state.sessionId, spanish_only: state.spanishOnly }),
     });
 
     const data = await res.json();
@@ -1197,8 +1361,17 @@ async function sendToTutor(text) {
       state.progress = data.progress;
     }
 
-    msgCount.textContent = state.messages.length / 2;
+    msgCount.textContent = state.messages.filter(m => m.role === 'user').length;
     updateStageUI();
+
+    // Mission progress
+    if (data.mission) {
+      state.mission = data.mission;
+      renderMission();
+      if (data.mission.completed) {
+        showLevelUp('🎯', '¡Misión cumplida!', `${data.mission.emoji} ${data.mission.title}`);
+      }
+    }
 
     // Level up?
     if (data.stage && data.stage.just_leveled_up) {
@@ -1206,6 +1379,7 @@ async function sendToTutor(text) {
       if (nextStage) {
         showLevelUp(nextStage.emoji, `¡${nextStage.title}!`, nextStage.description);
       }
+      loadTopics(); // newly unlocked topics
     }
 
     // Speak
@@ -1223,9 +1397,10 @@ async function sendToTutor(text) {
 
 // ── UI: Messages ───────────────────────────────────────────────────────────────
 function addMessage(text, role, correction, newWords) {
-  placeholder.style.display = 'none';
+  const ph = $('placeholder'); // re-query: reset replaces the element
+  if (ph) ph.style.display = 'none';
   state.messages.push({ role, text });
-  msgCount.textContent = state.messages.length / 2;
+  msgCount.textContent = state.messages.filter(m => m.role === 'user').length;
 
   const div = document.createElement('div');
   div.className = `message ${role}`;
@@ -1327,6 +1502,148 @@ async function selectTopic(slug) {
   topicCountEl.textContent = state.topicCount;
 }
 
+// ── Spanish-only mode ──────────────────────────────────────────────────────────
+function setSpanishOnly(on) {
+  state.spanishOnly = on;
+  localStorage.setItem('spanishOnly', on ? '1' : '0');
+  spanishOnlyToggle.checked = on;
+  spanishOnlyPill.classList.toggle('on', on);
+  spanishOnlyPill.setAttribute('aria-pressed', on);
+  renderMission(); // English hints are hidden in Spanish-only mode
+}
+
+// ── Missions (task-based role-play) ────────────────────────────────────────────
+async function loadMissions() {
+  try {
+    const res = await fetch(`/api/missions?session_id=${state.sessionId}`);
+    const missions = await res.json();
+    const userStageId = state.stage?.id || 1;
+
+    missionsPanel.innerHTML = `
+      <h3>🎯 Misiones</h3>
+      <div class="panel-desc">Juegos de rol con un objetivo. Cumple los tres objetivos hablando.</div>
+    `;
+    missions.forEach(m => {
+      const isUnlocked = m.stage <= userStageId;
+      const item = document.createElement('button');
+      item.className = 'mission-item' + (isUnlocked ? '' : ' locked');
+      item.disabled = !isUnlocked;
+
+      const icon = document.createElement('div');
+      icon.className = 'mi-icon';
+      icon.textContent = m.emoji;
+
+      const info = document.createElement('div');
+      info.className = 'mi-info';
+      const name = document.createElement('div');
+      name.className = 'mi-name';
+      name.textContent = m.title;
+      const desc = document.createElement('div');
+      desc.className = 'mi-desc';
+      desc.textContent = state.spanishOnly ? m.scene : m.scene_en;
+      info.append(name, desc);
+
+      const status = document.createElement('span');
+      status.className = 'mi-status' + (m.completed ? ' done' : '');
+      status.textContent = m.completed ? '✅' : isUnlocked ? `Etapa ${m.stage}` : `🔒 Etapa ${m.stage}`;
+
+      item.append(icon, info, status);
+      item.addEventListener('click', () => {
+        missionsPanel.classList.remove('visible');
+        startMission(m.slug);
+      });
+      missionsPanel.appendChild(item);
+    });
+  } catch (err) {
+    console.error('Failed to load missions:', err);
+  }
+}
+
+async function startMission(slug) {
+  if (state.isProcessing) return;
+  try {
+    const res = await fetch('/api/mission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug, session_id: state.sessionId, spanish_only: state.spanishOnly }),
+    });
+    const data = await res.json();
+    if (data.status !== 'ok') return;
+
+    // A mission is a fresh scene: clear the chat, keep progress
+    window.speechSynthesis.cancel();
+    chatBox.querySelectorAll('.message').forEach(el => el.remove());
+    state.messages = [];
+    msgCount.textContent = '0';
+
+    state.mission = data.mission;
+    renderMission();
+    state.lastReply = data.opening;
+    addMessage(data.opening, 'assistant');
+    speak(data.opening);
+  } catch (err) {
+    console.error('Failed to start mission:', err);
+  }
+}
+
+async function leaveMission() {
+  const wasCompleted = state.mission?.completed;
+  state.mission = null;
+  renderMission();
+  if (wasCompleted) return; // the server already closed it
+  try {
+    await fetch('/api/mission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: null, session_id: state.sessionId, spanish_only: state.spanishOnly }),
+    });
+  } catch {}
+}
+
+function renderMission() {
+  const m = state.mission;
+  missionCard.classList.toggle('visible', !!m);
+  if (!m) return;
+
+  const showEnglish = !state.spanishOnly;
+  missionCard.classList.toggle('completed', m.completed);
+  missionTitle.textContent = `${m.emoji} ${m.completed ? '¡Misión cumplida!' : 'Misión'}: ${m.title}`;
+  missionExit.textContent = m.completed ? 'Cerrar' : 'Salir';
+
+  missionScene.textContent = m.scene;
+  if (showEnglish) {
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = m.scene_en;
+    missionScene.appendChild(hint);
+  }
+
+  missionObjectives.innerHTML = '';
+  m.objectives.forEach(obj => {
+    const li = document.createElement('li');
+    if (obj.done) li.className = 'done';
+
+    const check = document.createElement('span');
+    check.className = 'check';
+    check.textContent = '✓';
+
+    const text = document.createElement('div');
+    const es = document.createElement('div');
+    es.className = 'obj-es';
+    es.textContent = obj.es;
+    text.appendChild(es);
+    if (showEnglish) {
+      const en = document.createElement('div');
+      en.className = 'hint';
+      en.textContent = obj.en;
+      text.appendChild(en);
+    }
+
+    li.append(check, text);
+    missionObjectives.appendChild(li);
+  });
+}
+
 // ── Reset ──────────────────────────────────────────────────────────────────────
 async function resetConversation() {
   try {
@@ -1337,6 +1654,8 @@ async function resetConversation() {
   state.wordCount = 0;
   state.topicCount = 0;
   state.conversationCount = 0;
+  state.mission = null;
+  renderMission();
   chatBox.innerHTML = `
     <div class="chat-placeholder" id="placeholder">
       <strong>🎙️ ¡Nueva conversación!</strong>
@@ -1392,7 +1711,20 @@ resetBtn.addEventListener('click', resetConversation);
 topicsBtn.addEventListener('click', () => {
   topicsPanel.classList.toggle('visible');
   stageDetails.classList.remove('visible');
+  missionsPanel.classList.remove('visible');
 });
+
+missionsBtn.addEventListener('click', () => {
+  const opening = !missionsPanel.classList.contains('visible');
+  missionsPanel.classList.toggle('visible', opening);
+  topicsPanel.classList.remove('visible');
+  stageDetails.classList.remove('visible');
+  if (opening) loadMissions();
+});
+missionExit.addEventListener('click', leaveMission);
+
+spanishOnlyToggle.addEventListener('change', () => setSpanishOnly(spanishOnlyToggle.checked));
+spanishOnlyPill.addEventListener('click', () => setSpanishOnly(!state.spanishOnly));
 
 // Stage bar click → show details
 stageBar.addEventListener('click', () => {
@@ -1421,6 +1753,9 @@ document.addEventListener('click', (e) => {
   }
   if (!e.target.closest('#stageDetails') && !e.target.closest('#stageBar')) {
     stageDetails.classList.remove('visible');
+  }
+  if (!e.target.closest('#missionsPanel') && !e.target.closest('#missionsBtn')) {
+    missionsPanel.classList.remove('visible');
   }
 });
 
@@ -1452,6 +1787,7 @@ async function init() {
     state.ttsType = data.vibevoice ? 'vibevoice' : 'browser';
   } catch {}
   initRecognition();
+  setSpanishOnly(state.spanishOnly);
   await fetchStage();
   await loadTopics();
   msgCount.textContent = '0';
