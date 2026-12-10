@@ -16,13 +16,23 @@ from pydantic import BaseModel
 import httpx
 import uvicorn
 
+from images import find_image, images_enabled
 from tutor import (
-    TUTOR_SYSTEM_PROMPT,
     STAGES,
+    MISSIONS,
     get_conversation_topics,
     get_user_stage,
     get_stage_progress,
     build_stage_prompt,
+    build_tutor_prompt,
+    build_mission_prompt,
+    get_mission,
+    mission_tag,
+    parse_mission_reply,
+    parse_image_words,
+    image_tag,
+    strip_mission_tags,
+    IMAGE_PROMPT,
     TOPIC_STAGES,
 )
 
@@ -39,8 +49,12 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 # ── In-memory conversation state ────────────────────────────────────────────────
 class Session:
     def __init__(self):
-        self.base_prompt = TUTOR_SYSTEM_PROMPT
-        self.messages = [{"role": "system", "content": self.base_prompt}]
+        self.spanish_only = False
+        self.mission = None            # active mission dict, or None
+        self.mission_done = set()      # achieved objective numbers (1-based)
+        self.missions_completed = set()
+        self.pictured_words = set()    # words already shown with a picture
+        self.messages = [{"role": "system", "content": build_tutor_prompt(False)}]
         self.topic_index = 0
         self.topic_slug = "presentaciones"
         self.seen_words = set()
@@ -56,10 +70,56 @@ class Session:
         topic = get_conversation_topics()[self.topic_index]["title"] if self.topic_index < len(get_conversation_topics()) else None
         stage_instr = build_stage_prompt(stage, topic)
 
-        # Replace the system prompt — keep base + stage instructions
+        mission_instr = build_mission_prompt(self.mission, self.mission_done) if self.mission else ""
+
+        # Replace the system prompt — base (language mode) + stage + active mission
         self.messages[0] = {
             "role": "system",
-            "content": self.base_prompt + stage_instr
+            "content": build_tutor_prompt(self.spanish_only) + stage_instr + mission_instr + IMAGE_PROMPT
+        }
+
+    def start_mission(self, mission: dict):
+        """Begin a role-play mission with a clean conversation (progress is kept)."""
+        self.mission = mission
+        self.mission_done = set()
+        for i, topic in enumerate(get_conversation_topics()):
+            if topic["name"] == mission["topic"]:
+                self.topic_index = i
+                self.topic_slug = topic["name"]
+        self.messages = [self.messages[0]]
+        self._update_stage_prompt()
+        # The scripted opening line carries the progress tag so the model keeps emitting it.
+        self.messages.append({
+            "role": "assistant",
+            "content": f"{mission['opening']}\n{image_tag()}\n{mission_tag(self.mission_done)}",
+        })
+
+    def end_mission(self):
+        """Leave mission mode and drop the hidden progress tags from the history."""
+        self.mission = None
+        self.mission_done = set()
+        for message in self.messages[1:]:
+            if message["role"] == "assistant":
+                message["content"] = strip_mission_tags(message["content"])
+        self._update_stage_prompt()
+
+    def mission_status(self) -> Optional[dict]:
+        if not self.mission:
+            return None
+        m = self.mission
+        objectives = [
+            {"es": obj["es"], "en": obj["en"], "done": i in self.mission_done}
+            for i, obj in enumerate(m["objectives"], start=1)
+        ]
+        return {
+            "slug": m["slug"],
+            "title": m["title"],
+            "emoji": m["emoji"],
+            "scene": m["scene"],
+            "scene_en": m["scene_en"],
+            "image_query": m["image_query"],
+            "objectives": objectives,
+            "completed": all(obj["done"] for obj in objectives),
         }
 
     def get_stage(self) -> dict:
@@ -80,6 +140,12 @@ def get_or_create_session(session_id: str) -> Session:
 class ChatRequest(BaseModel):
     text: str
     session_id: str = "default"
+    spanish_only: bool = False
+
+class MissionRequest(BaseModel):
+    slug: Optional[str] = None   # None leaves the current mission
+    session_id: str = "default"
+    spanish_only: bool = False
 
 class ChatResponse(BaseModel):
     reply: str
@@ -88,6 +154,9 @@ class ChatResponse(BaseModel):
     topic: Optional[str] = None
     stage: Optional[dict] = None
     progress: Optional[dict] = None
+    mission: Optional[dict] = None
+    missions_completed: int = 0
+    images: list[dict] = []
 
 # ── LLM Tutor ───────────────────────────────────────────────────────────────────
 async def query_llm(messages: list[dict]) -> str:
@@ -122,7 +191,7 @@ async def query_llm(messages: list[dict]) -> str:
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "vibevoice": bool(VIBEVOICE_URL)}
+    return {"status": "ok", "vibevoice": bool(VIBEVOICE_URL), "images": images_enabled()}
 
 @app.get("/api/stage")
 async def get_stage_info(session_id: str = "default"):
@@ -149,6 +218,7 @@ async def get_stage_info(session_id: str = "default"):
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     session = get_or_create_session(req.session_id)
+    session.spanish_only = req.spanish_only
 
     # Track user message
     session.messages.append({"role": "user", "content": req.text})
@@ -157,10 +227,30 @@ async def chat(req: ChatRequest):
     session._update_stage_prompt()
 
     # Get response from LLM
-    reply = await query_llm(session.messages)
+    raw_reply = await query_llm(session.messages)
 
-    # Track assistant response
-    session.messages.append({"role": "assistant", "content": reply})
+    # Split off the hidden tags (pictures, mission progress); they are never shown or spoken
+    objective_count = len(session.mission["objectives"]) if session.mission else 0
+    reply, achieved = parse_mission_reply(raw_reply, objective_count)
+    tagged_words = parse_image_words(raw_reply)
+    images = [w for w in tagged_words if w["word"].lower() not in session.pictured_words]
+    session.pictured_words.update(w["word"].lower() for w in images)
+
+    # Track assistant response (tags kept in the history so the model keeps emitting them)
+    history_reply = f"{reply}\n{image_tag(tagged_words)}"
+    mission_status = None
+    if session.mission:
+        session.mission_done |= achieved
+        session.messages.append({
+            "role": "assistant",
+            "content": f"{history_reply}\n{mission_tag(session.mission_done)}",
+        })
+        mission_status = session.mission_status()
+        if mission_status["completed"]:
+            session.missions_completed.add(session.mission["slug"])
+            session.end_mission()
+    else:
+        session.messages.append({"role": "assistant", "content": history_reply})
 
     # Extract new words
     new_words = []
@@ -200,6 +290,9 @@ async def chat(req: ChatRequest):
             "just_leveled_up": new_stage_id > previous_stage_id,
         },
         progress=progress,
+        mission=mission_status,
+        missions_completed=len(session.missions_completed),
+        images=images,
     )
 
 @app.post("/api/reset")
@@ -236,6 +329,48 @@ async def set_topic(topic_slug: str, session_id: str = "default"):
             session._update_stage_prompt()
             return {"status": "ok", "topic": t["title"]}
     return {"status": "error", "message": "Topic not found"}
+
+# ── Missions (task-based role-play) ─────────────────────────────────────────────
+@app.get("/api/missions")
+async def list_missions(session_id: str = "default"):
+    session = get_or_create_session(session_id)
+    return [
+        {
+            "slug": m["slug"],
+            "title": m["title"],
+            "emoji": m["emoji"],
+            "stage": m["stage"],
+            "scene": m["scene"],
+            "scene_en": m["scene_en"],
+            "completed": m["slug"] in session.missions_completed,
+        }
+        for m in MISSIONS
+    ]
+
+@app.post("/api/mission")
+async def set_mission(req: MissionRequest):
+    """Start a mission (slug given) or leave the current one (slug omitted)."""
+    session = get_or_create_session(req.session_id)
+    session.spanish_only = req.spanish_only
+
+    if req.slug is None:
+        session.end_mission()
+        return {"status": "ok", "mission": None}
+
+    mission = get_mission(req.slug)
+    if not mission:
+        return {"status": "error", "message": "Mission not found"}
+    if mission["stage"] > session.get_stage()["id"]:
+        return {"status": "error", "message": "Mission locked"}
+
+    session.start_mission(mission)
+    return {"status": "ok", "mission": session.mission_status(), "opening": mission["opening"]}
+
+# ── Pictures ────────────────────────────────────────────────────────────────────
+@app.get("/api/image")
+async def get_image(q: str):
+    """Stock photo for a search term; {"image": null} when there is none (emoji fallback)."""
+    return {"image": await find_image(q)}
 
 # ── VibeVoice TTS WebSocket ────────────────────────────────────────────────────
 @app.websocket("/api/tts")
@@ -282,6 +417,10 @@ if __name__ == "__main__":
     print(f"🎙️  Spanish Copilot starting on http://{host}:{port}")
     print(f"📚  Using OpenRouter model: {OPENROUTER_MODEL}")
     print(f"🌱  Stage system: 5 levels active")
+    if images_enabled():
+        print("🖼️  Pictures: Pexels stock photos")
+    else:
+        print("🖼️  Pictures: emoji only (set PEXELS_API_KEY for stock photos)")
     if VIBEVOICE_URL:
         print(f"🔊  VibeVoice TTS: {VIBEVOICE_URL}")
     else:

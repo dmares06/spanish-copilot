@@ -604,6 +604,8 @@
     display: flex;
     gap: 12px;
     justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
     padding: 2px 0;
   }
 
@@ -750,7 +752,175 @@
 
   .close-btn:hover { background: var(--accent-soft); }
 
+  /* ── Pictures ── */
+  .word-pics { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .word-pic {
+    width: 112px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.2s;
+  }
+  .word-pic:hover { border-color: var(--accent); }
+  .word-pic .pic {
+    width: 100%;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 44px;
+    background: rgba(108,99,255,0.08);
+  }
+  .word-pic .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .word-pic .caption { display: block; padding: 5px 6px; font-size: 13px; font-weight: 600; }
+  .pic-credit { margin-top: 4px; font-size: 10px; color: var(--text-muted); }
+  .pic-credit a { color: inherit; }
+
+  .mission-body { display: flex; gap: 12px; align-items: flex-start; }
+  .mission-body .mission-main { flex: 1; min-width: 0; }
+  .mission-pic {
+    width: 72px; height: 72px;
+    flex-shrink: 0;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    display: none;
+  }
+  .mission-pic.visible { display: block; }
+  .mission-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* ── Toggle switch ── */
+  .switch { position: relative; width: 44px; height: 24px; flex-shrink: 0; margin-left: 12px; }
+  .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+  .switch .slider {
+    position: absolute; inset: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: all 0.2s;
+  }
+  .switch .slider::before {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    transition: all 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--green-bg); border-color: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: var(--green); }
+  .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Quick toggle in the stats row */
+  .mode-pill {
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .mode-pill:hover { border-color: rgba(108,99,255,0.35); color: var(--text-soft); }
+  .mode-pill.on { border-color: var(--green); background: var(--green-bg); color: var(--green); font-weight: 600; }
+
+  /* ── Missions ── */
+  .missions-panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    position: absolute;
+    top: 60px; left: 0; right: 0;
+    z-index: 20;
+    box-shadow: var(--shadow);
+    animation: slideDown 0.2s ease;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .missions-panel.visible { display: block; }
+  .missions-panel h3 { font-size: 14px; margin-bottom: 4px; color: var(--text); }
+  .missions-panel .panel-desc { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+
+  .mission-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 4px;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .mission-item:last-child { border-bottom: none; }
+  .mission-item:hover { background: var(--surface-hover); }
+  .mission-item.locked { opacity: 0.4; cursor: not-allowed; }
+  .mission-item .mi-icon { font-size: 20px; width: 28px; text-align: center; flex-shrink: 0; }
+  .mission-item .mi-info { flex: 1; min-width: 0; }
+  .mission-item .mi-name { font-size: 13px; font-weight: 500; color: var(--text); }
+  .mission-item .mi-desc { font-size: 11px; color: var(--text-muted); }
+  .mission-item .mi-status { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 600; flex-shrink: 0; background: rgba(108,99,255,0.15); color: var(--accent-soft); }
+  .mission-item .mi-status.done { background: var(--green-bg); color: var(--green); }
+
+  .mission-card {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--gold);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+  }
+  .mission-card.visible { display: block; }
+  .mission-card.completed { border-color: var(--green); }
+  .mission-head { display: flex; align-items: center; gap: 8px; }
+  .mission-head .mc-title { flex: 1; font-size: 13px; font-weight: 600; color: var(--gold); }
+  .mission-card.completed .mc-title { color: var(--green); }
+  .mission-head button {
+    font: inherit;
+    font-size: 11px;
+    padding: 3px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .mission-head button:hover { color: var(--text); border-color: rgba(108,99,255,0.35); }
+  .mission-scene { font-size: 12px; color: var(--text-soft); margin-top: 4px; }
+  .mission-card .hint { font-size: 11px; color: var(--text-muted); font-style: italic; }
+  .mission-objectives { list-style: none; margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .mission-objectives li { display: flex; gap: 8px; font-size: 12px; color: var(--text-soft); line-height: 1.35; }
+  .mission-objectives .check {
+    width: 16px; height: 16px;
+    flex-shrink: 0;
+    margin-top: 1px;
+    border: 1px solid var(--text-muted);
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: transparent;
+  }
+  .mission-objectives li.done .check { background: var(--green); border-color: var(--green); color: #0f0f1a; }
+  .mission-objectives li.done .obj-es { color: var(--green); }
+
   @media (max-width: 500px) {
+    .header .badge { display: none; }
     body { padding: 12px; }
     .app { width: 100%; }
     .chat-box { min-height: 220px; max-height: 42vh; padding: 12px; }
@@ -773,6 +943,7 @@
     </div>
     <div class="header-actions">
       <span class="badge">Tim Ferriss</span>
+      <button class="header-btn" id="missionsBtn" title="Misiones">🎯</button>
       <button class="header-btn" id="topicsBtn" title="Topics">📚</button>
       <button class="header-btn" id="settingsBtn" title="Settings">⚙️</button>
       <button class="header-btn" id="resetBtn" title="Reset conversation">🔄</button>
@@ -818,8 +989,26 @@
   <!-- Topics panel -->
   <div class="topics-panel" id="topicsPanel"></div>
 
+  <!-- Missions panel -->
+  <div class="missions-panel" id="missionsPanel"></div>
+
   <!-- Topic bar -->
   <div class="topic-bar" id="topicBar"></div>
+
+  <!-- Active mission -->
+  <div class="mission-card" id="missionCard">
+    <div class="mission-body">
+      <div class="mission-pic" id="missionPic"></div>
+      <div class="mission-main">
+        <div class="mission-head">
+          <span class="mc-title" id="missionTitle"></span>
+          <button id="missionExit">Salir</button>
+        </div>
+        <div class="mission-scene" id="missionScene"></div>
+      </div>
+    </div>
+    <ul class="mission-objectives" id="missionObjectives"></ul>
+  </div>
 
   <!-- Chat -->
   <div class="chat-box" id="chatBox">
@@ -836,7 +1025,7 @@
 
   <div class="recording-indicator" id="recordingIndicator">
     <span class="recording-dot"></span>
-    Grabando... di algo en español
+    <span id="recordingText">Te escucho… habla cuando quieras</span>
   </div>
 
   <!-- Controls -->
@@ -854,6 +1043,7 @@
     <div class="stat"><span class="label">Mensajes:</span> <strong id="msgCount">0</strong></div>
     <div class="stat"><span class="label">Palabras:</span> <strong id="wordCount">0</strong></div>
     <div class="stat"><span class="label">Temas:</span> <strong id="topicCount">0</strong></div>
+    <button class="mode-pill" id="spanishOnlyPill" aria-pressed="false" title="Solo español: el tutor nunca usa inglés">🇪🇸 Solo español</button>
   </div>
 </div>
 
@@ -861,6 +1051,16 @@
 <div class="settings-overlay" id="settingsOverlay">
   <div class="settings-panel">
     <h2>⚙️ Configuración</h2>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">🇪🇸 Solo español</div>
+        <div class="setting-desc">El tutor nunca usa inglés: explica con palabras más simples en vez de traducir</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="spanishOnlyToggle" aria-label="Solo español">
+        <span class="slider"></span>
+      </label>
+    </div>
     <div class="setting-item">
       <div>
         <div class="setting-label">🎤 Entrada de voz</div>
@@ -884,6 +1084,17 @@
         <option value="1" selected>Normal (1x)</option>
         <option value="1.15">Normal-rápida (1.15x)</option>
         <option value="1.3">Rápida (1.3x)</option>
+      </select>
+    </div>
+    <div class="setting-item">
+      <div>
+        <div class="setting-label">⏱️ Pausa para responder</div>
+        <div class="setting-desc">Silencio que espera el tutor antes de contestar</div>
+      </div>
+      <select id="pauseSelect">
+        <option value="1000">Corta (1 s)</option>
+        <option value="1500" selected>Normal (1,5 s)</option>
+        <option value="2500">Larga (2,5 s)</option>
       </select>
     </div>
     <div class="setting-item">
@@ -912,8 +1123,9 @@ const state = {
   conversationCount: 0,
   topic: null,
   currentTopic: 'presentaciones',
-  isRecording: false,
-  isProcessing: false,
+  isRecording: false,   // conversation is on: the mic listens whenever the tutor is quiet
+  isProcessing: false,  // waiting for the tutor's reply
+  isSpeaking: false,    // the tutor's voice is playing
   lastReply: '',
   interimText: '',
   recognitionSupported: false,
@@ -923,6 +1135,8 @@ const state = {
   allStages: [],
   progress: null,
   justLeveledUp: false,
+  spanishOnly: localStorage.getItem('spanishOnly') === '1',
+  mission: null,
 };
 
 // ── DOM refs ───────────────────────────────────────────────────────────────────
@@ -946,8 +1160,20 @@ const settingsOverlay = $('settingsOverlay');
 const settingsClose = $('settingsClose');
 const langSelect = $('langSelect');
 const rateSelect = $('rateSelect');
+const pauseSelect = $('pauseSelect');
+const recordingText = $('recordingText');
 const modelSelect = $('modelSelect');
 const resetBtn = $('resetBtn');
+const spanishOnlyToggle = $('spanishOnlyToggle');
+const spanishOnlyPill = $('spanishOnlyPill');
+const missionsBtn = $('missionsBtn');
+const missionsPanel = $('missionsPanel');
+const missionCard = $('missionCard');
+const missionTitle = $('missionTitle');
+const missionScene = $('missionScene');
+const missionObjectives = $('missionObjectives');
+const missionExit = $('missionExit');
+const missionPic = $('missionPic');
 
 // Stage elements
 const stageBar = $('stageBar');
@@ -970,15 +1196,23 @@ const luDismiss = $('luDismiss');
 const CIRCUMFERENCE = 125.6;
 
 // ── Speech Recognition ────────────────────────────────────────────────────────
+// Hands-free conversation: one tap turns it on. The mic listens while the tutor is
+// quiet, sends what was said after a short silence, pauses while the tutor thinks
+// and speaks (so it never hears the tutor's own voice), then listens again.
 let recognition = null;
-let recognizerRunning = false;
+let recognizerRunning = false; // true from start() until the browser reports onend
+let pendingText = '';          // finished phrases waiting for the silence gap
+let silenceTimer = null;
+
+function shouldListen() {
+  return state.recognitionSupported && state.isRecording && !state.isProcessing && !state.isSpeaking;
+}
 
 function initRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     state.recognitionSupported = false;
-    talkBtn.disabled = true;
-    talkLabel.textContent = 'No disponible';
+    updateListening();
     return;
   }
 
@@ -989,80 +1223,116 @@ function initRecognition() {
   recognition.lang = langSelect.value;
 
   recognition.onresult = (event) => {
+    if (!shouldListen()) return;
     let interim = '';
-    let final = '';
 
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const result = event.results[i];
       if (result.isFinal) {
-        final += result[0].transcript + ' ';
-        state.interimText = '';
+        pendingText += result[0].transcript + ' ';
       } else {
         interim += result[0].transcript;
       }
     }
 
-    if (interim) {
-      state.interimText = interim;
-      interimBar.textContent = '🔊 ' + interim;
-      interimBar.classList.add('visible');
-    } else if (!final) {
-      interimBar.classList.remove('visible');
-    }
+    const heard = (pendingText + interim).trim();
+    interimBar.textContent = '🔊 ' + heard;
+    interimBar.classList.toggle('visible', !!heard);
 
-    if (final.trim()) {
-      const text = final.trim();
-      state.transcript = text;
-      addMessage(text, 'user');
-      interimBar.classList.remove('visible');
-      sendToTutor(text);
-    }
+    // Learners pause mid-sentence: only send once they have been quiet for a moment
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(flushSpeech, parseInt(pauseSelect.value, 10));
   };
 
   recognition.onerror = (event) => {
+    // 'no-speech' and 'aborted' are routine; onend restarts the mic if still wanted
+    if (event.error === 'no-speech' || event.error === 'aborted') return;
     console.error('Recognition error:', event.error);
-    if (event.error === 'no-speech') {
-      stopRecognition();
-      setTimeout(() => startRecognition(), 100);
-      return;
-    }
-    stopRecognition();
-    talkBtn.classList.remove('recording');
-    recordingIndicator.classList.remove('visible');
-    talkLabel.textContent = 'Hablar';
     state.isRecording = false;
+    updateListening();
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
+      addMessage('⚠️ No puedo usar el micrófono. Revisa el permiso del navegador.', 'assistant');
+    }
   };
 
   recognition.onend = () => {
     recognizerRunning = false;
-    if (state.isRecording) {
-      startRecognition();
-    }
+    if (shouldListen()) startRecognition();
   };
 }
 
+// Send what the learner said (after the silence gap, or when they stop the conversation)
+function flushSpeech() {
+  clearTimeout(silenceTimer);
+  const text = pendingText.trim();
+  pendingText = '';
+  interimBar.classList.remove('visible');
+  if (!text) return;
+  state.transcript = text;
+  addMessage(text, 'user');
+  sendToTutor(text);
+}
+
 function startRecognition() {
-  if (!recognition || recognizerRunning) return;
+  if (!recognition || recognizerRunning) return; // if still winding down, onend restarts it
   try {
     recognition.lang = langSelect.value;
     recognition.start();
     recognizerRunning = true;
   } catch (e) {
     console.error('Failed to start recognition:', e);
-    recognizerRunning = false;
   }
 }
 
 function stopRecognition() {
   if (recognition && recognizerRunning) {
-    try { recognition.stop(); } catch (e) {}
-    recognizerRunning = false;
+    try { recognition.abort(); } catch (e) {}
+  }
+}
+
+// Single place that turns the mic on or off and keeps the button and status in step
+function updateListening() {
+  if (!state.recognitionSupported) {
+    talkBtn.disabled = true;
+    talkLabel.textContent = 'No disponible';
+    return;
+  }
+
+  const on = state.isRecording;
+  talkBtn.classList.toggle('recording', on);
+  talkBtn.title = on ? 'Terminar la conversación' : 'Empezar a conversar';
+  recordingIndicator.classList.toggle('visible', on);
+
+  if (state.isProcessing) {
+    talkLabel.textContent = 'Pensando...';
+    recordingText.textContent = 'El tutor piensa…';
+  } else if (on && state.isSpeaking) {
+    talkLabel.textContent = 'Tutor hablando...';
+    recordingText.textContent = 'El tutor habla… después te escucho';
+  } else if (on) {
+    talkLabel.textContent = 'Escuchando...';
+    recordingText.textContent = 'Te escucho… habla cuando quieras';
+  } else {
+    talkLabel.textContent = 'Hablar';
+  }
+
+  if (shouldListen()) {
+    startRecognition();
+  } else {
+    clearTimeout(silenceTimer);
+    stopRecognition();
   }
 }
 
 // ── Speech Synthesis ──────────────────────────────────────────────────────────
+let speechId = 0;
+let speechWatch = null;
+
 function speak(text, callback) {
+  const id = ++speechId; // a newer speak() makes older callbacks no-ops
   window.speechSynthesis.cancel();
+  clearInterval(speechWatch);
+
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'es-ES';
 
@@ -1074,16 +1344,32 @@ function speak(text, callback) {
   const spanishVoice = voices.find(v => v.lang.startsWith('es'));
   if (spanishVoice) utterance.voice = spanishVoice;
 
-  utterance.onend = () => {
+  const finish = () => {
+    if (id !== speechId) return;
+    const endId = ++speechId; // onend and the watchdog may both call this
+    clearInterval(speechWatch);
     listenBtn.classList.remove('playing');
     if (callback) callback();
+    // Brief gap so the mic doesn't catch the tail of the tutor's voice
+    setTimeout(() => {
+      if (endId !== speechId) return; // something else started speaking meanwhile
+      state.isSpeaking = false;
+      updateListening();
+    }, 250);
   };
-  utterance.onerror = () => {
-    listenBtn.classList.remove('playing');
-    if (callback) callback();
-  };
+  utterance.onend = finish;
+  utterance.onerror = finish;
 
+  // Some browsers never fire onend; fall back to watching the speaking flag
+  const startedAt = Date.now();
+  speechWatch = setInterval(() => {
+    const synth = window.speechSynthesis;
+    if (!synth.speaking && !synth.pending && Date.now() - startedAt > 1000) finish();
+  }, 300);
+
+  state.isSpeaking = true;
   listenBtn.classList.add('playing');
+  updateListening();
   window.speechSynthesis.speak(utterance);
 }
 
@@ -1167,22 +1453,22 @@ luDismiss.addEventListener('click', () => {
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
 async function sendToTutor(text) {
+  if (state.isProcessing) return;
   state.isProcessing = true;
-  talkBtn.disabled = true;
-  talkLabel.textContent = 'Pensando...';
+  updateListening();
 
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, session_id: state.sessionId }),
+      body: JSON.stringify({ text, session_id: state.sessionId, spanish_only: state.spanishOnly }),
     });
 
     const data = await res.json();
     state.lastReply = data.reply;
     state.conversationCount = (state.conversationCount || 0) + 1;
 
-    addMessage(data.reply, 'assistant', data.correction, data.new_words);
+    addMessage(data.reply, 'assistant', data.correction, data.new_words, data.images);
 
     // Update word count
     state.wordCount += (data.new_words?.length || 0);
@@ -1197,8 +1483,17 @@ async function sendToTutor(text) {
       state.progress = data.progress;
     }
 
-    msgCount.textContent = state.messages.length / 2;
+    msgCount.textContent = state.messages.filter(m => m.role === 'user').length;
     updateStageUI();
+
+    // Mission progress
+    if (data.mission) {
+      state.mission = data.mission;
+      renderMission();
+      if (data.mission.completed) {
+        showLevelUp('🎯', '¡Misión cumplida!', `${data.mission.emoji} ${data.mission.title}`);
+      }
+    }
 
     // Level up?
     if (data.stage && data.stage.just_leveled_up) {
@@ -1206,6 +1501,7 @@ async function sendToTutor(text) {
       if (nextStage) {
         showLevelUp(nextStage.emoji, `¡${nextStage.title}!`, nextStage.description);
       }
+      loadTopics(); // newly unlocked topics
     }
 
     // Speak
@@ -1216,16 +1512,16 @@ async function sendToTutor(text) {
     addMessage('⚠️ Error de conexión. ¿Está el servidor corriendo?', 'assistant');
   } finally {
     state.isProcessing = false;
-    talkBtn.disabled = !state.recognitionSupported;
-    talkLabel.textContent = 'Hablar';
+    updateListening();
   }
 }
 
 // ── UI: Messages ───────────────────────────────────────────────────────────────
-function addMessage(text, role, correction, newWords) {
-  placeholder.style.display = 'none';
+function addMessage(text, role, correction, newWords, images) {
+  const ph = $('placeholder'); // re-query: reset replaces the element
+  if (ph) ph.style.display = 'none';
   state.messages.push({ role, text });
-  msgCount.textContent = state.messages.length / 2;
+  msgCount.textContent = state.messages.filter(m => m.role === 'user').length;
 
   const div = document.createElement('div');
   div.className = `message ${role}`;
@@ -1256,10 +1552,84 @@ function addMessage(text, role, correction, newWords) {
     bubble.appendChild(words);
   }
 
+  if (images && images.length) addWordPictures(bubble, images);
+
   div.appendChild(avatar);
   div.appendChild(bubble);
   chatBox.appendChild(div);
   chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+// ── UI: Pictures ───────────────────────────────────────────────────────────────
+// One lookup per search term per page load; the server caches across sessions.
+const imageLookups = new Map();
+
+function fetchImage(query) {
+  if (!imageLookups.has(query)) {
+    imageLookups.set(query, fetch(`/api/image?q=${encodeURIComponent(query)}`)
+      .then(res => res.json())
+      .then(data => data.image)
+      .catch(() => null));
+  }
+  return imageLookups.get(query);
+}
+
+function photoElement(image, alt) {
+  const img = document.createElement('img');
+  img.src = image.url;
+  img.alt = alt;
+  if (image.photographer) img.title = `Foto: ${image.photographer} (Pexels)`;
+  return img;
+}
+
+// Picture cards under a tutor message: the emoji shows at once, the photo replaces it
+// when it arrives. No English is shown. Tapping a card says the word.
+function addWordPictures(bubble, images) {
+  const row = document.createElement('div');
+  row.className = 'word-pics';
+  const credit = document.createElement('div');
+  credit.className = 'pic-credit';
+
+  images.forEach(item => {
+    const card = document.createElement('button');
+    card.className = 'word-pic';
+    card.title = 'Escuchar';
+
+    const pic = document.createElement('span');
+    pic.className = 'pic';
+    pic.textContent = item.emoji || '🖼️';
+
+    const caption = document.createElement('span');
+    caption.className = 'caption';
+    caption.textContent = item.word;
+
+    card.append(pic, caption);
+    card.addEventListener('click', () => speak(item.word));
+    row.appendChild(card);
+
+    fetchImage(item.query).then(image => {
+      if (!image) {
+        if (!item.emoji) card.remove(); // nothing to show for this word
+        return;
+      }
+      const img = photoElement(image, item.word);
+      img.addEventListener('load', () => {
+        pic.textContent = '';
+        pic.appendChild(img);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        if (!credit.firstChild) {
+          const link = document.createElement('a');
+          link.href = 'https://www.pexels.com';
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = 'Fotos de Pexels';
+          credit.appendChild(link);
+        }
+      });
+    });
+  });
+
+  bubble.append(row, credit);
 }
 
 // ── UI: Topics ─────────────────────────────────────────────────────────────────
@@ -1327,6 +1697,160 @@ async function selectTopic(slug) {
   topicCountEl.textContent = state.topicCount;
 }
 
+// ── Spanish-only mode ──────────────────────────────────────────────────────────
+function setSpanishOnly(on) {
+  state.spanishOnly = on;
+  localStorage.setItem('spanishOnly', on ? '1' : '0');
+  spanishOnlyToggle.checked = on;
+  spanishOnlyPill.classList.toggle('on', on);
+  spanishOnlyPill.setAttribute('aria-pressed', on);
+  renderMission(); // English hints are hidden in Spanish-only mode
+}
+
+// ── Missions (task-based role-play) ────────────────────────────────────────────
+async function loadMissions() {
+  try {
+    const res = await fetch(`/api/missions?session_id=${state.sessionId}`);
+    const missions = await res.json();
+    const userStageId = state.stage?.id || 1;
+
+    missionsPanel.innerHTML = `
+      <h3>🎯 Misiones</h3>
+      <div class="panel-desc">Juegos de rol con un objetivo. Cumple los tres objetivos hablando.</div>
+    `;
+    missions.forEach(m => {
+      const isUnlocked = m.stage <= userStageId;
+      const item = document.createElement('button');
+      item.className = 'mission-item' + (isUnlocked ? '' : ' locked');
+      item.disabled = !isUnlocked;
+
+      const icon = document.createElement('div');
+      icon.className = 'mi-icon';
+      icon.textContent = m.emoji;
+
+      const info = document.createElement('div');
+      info.className = 'mi-info';
+      const name = document.createElement('div');
+      name.className = 'mi-name';
+      name.textContent = m.title;
+      const desc = document.createElement('div');
+      desc.className = 'mi-desc';
+      desc.textContent = state.spanishOnly ? m.scene : m.scene_en;
+      info.append(name, desc);
+
+      const status = document.createElement('span');
+      status.className = 'mi-status' + (m.completed ? ' done' : '');
+      status.textContent = m.completed ? '✅' : isUnlocked ? `Etapa ${m.stage}` : `🔒 Etapa ${m.stage}`;
+
+      item.append(icon, info, status);
+      item.addEventListener('click', () => {
+        missionsPanel.classList.remove('visible');
+        startMission(m.slug);
+      });
+      missionsPanel.appendChild(item);
+    });
+  } catch (err) {
+    console.error('Failed to load missions:', err);
+  }
+}
+
+async function startMission(slug) {
+  if (state.isProcessing) return;
+  try {
+    const res = await fetch('/api/mission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug, session_id: state.sessionId, spanish_only: state.spanishOnly }),
+    });
+    const data = await res.json();
+    if (data.status !== 'ok') return;
+
+    // A mission is a fresh scene: clear the chat, keep progress
+    window.speechSynthesis.cancel();
+    chatBox.querySelectorAll('.message').forEach(el => el.remove());
+    state.messages = [];
+    msgCount.textContent = '0';
+
+    state.mission = data.mission;
+    renderMission();
+    state.lastReply = data.opening;
+    addMessage(data.opening, 'assistant');
+    speak(data.opening);
+  } catch (err) {
+    console.error('Failed to start mission:', err);
+  }
+}
+
+async function leaveMission() {
+  const wasCompleted = state.mission?.completed;
+  state.mission = null;
+  renderMission();
+  if (wasCompleted) return; // the server already closed it
+  try {
+    await fetch('/api/mission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: null, session_id: state.sessionId, spanish_only: state.spanishOnly }),
+    });
+  } catch {}
+}
+
+function renderMission() {
+  const m = state.mission;
+  missionCard.classList.toggle('visible', !!m);
+  if (!m) return;
+
+  const showEnglish = !state.spanishOnly;
+  missionCard.classList.toggle('completed', m.completed);
+
+  // Scene photo (kept across re-renders of the same mission)
+  if (missionPic.dataset.slug !== m.slug) {
+    missionPic.dataset.slug = m.slug;
+    missionPic.classList.remove('visible');
+    missionPic.textContent = '';
+    fetchImage(m.image_query).then(image => {
+      if (!image || missionPic.dataset.slug !== m.slug) return;
+      missionPic.appendChild(photoElement(image, m.title));
+      missionPic.classList.add('visible');
+    });
+  }
+  missionTitle.textContent = `${m.emoji} ${m.completed ? '¡Misión cumplida!' : 'Misión'}: ${m.title}`;
+  missionExit.textContent = m.completed ? 'Cerrar' : 'Salir';
+
+  missionScene.textContent = m.scene;
+  if (showEnglish) {
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.textContent = m.scene_en;
+    missionScene.appendChild(hint);
+  }
+
+  missionObjectives.innerHTML = '';
+  m.objectives.forEach(obj => {
+    const li = document.createElement('li');
+    if (obj.done) li.className = 'done';
+
+    const check = document.createElement('span');
+    check.className = 'check';
+    check.textContent = '✓';
+
+    const text = document.createElement('div');
+    const es = document.createElement('div');
+    es.className = 'obj-es';
+    es.textContent = obj.es;
+    text.appendChild(es);
+    if (showEnglish) {
+      const en = document.createElement('div');
+      en.className = 'hint';
+      en.textContent = obj.en;
+      text.appendChild(en);
+    }
+
+    li.append(check, text);
+    missionObjectives.appendChild(li);
+  });
+}
+
 // ── Reset ──────────────────────────────────────────────────────────────────────
 async function resetConversation() {
   try {
@@ -1337,6 +1861,8 @@ async function resetConversation() {
   state.wordCount = 0;
   state.topicCount = 0;
   state.conversationCount = 0;
+  state.mission = null;
+  renderMission();
   chatBox.innerHTML = `
     <div class="chat-placeholder" id="placeholder">
       <strong>🎙️ ¡Nueva conversación!</strong>
@@ -1366,23 +1892,12 @@ function showTextInput() {
 }
 
 // ── Event listeners ────────────────────────────────────────────────────────────
-talkBtn.addEventListener('click', async () => {
-  if (state.isProcessing) return;
-  if (!state.isRecording) {
-    state.isRecording = true;
-    talkBtn.classList.add('recording');
-    recordingIndicator.classList.add('visible');
-    talkLabel.textContent = 'Escuchando...';
-    $('interimBar').classList.remove('visible');
-    startRecognition();
-  } else {
-    state.isRecording = false;
-    talkBtn.classList.remove('recording');
-    recordingIndicator.classList.remove('visible');
-    talkLabel.textContent = 'Hablar';
-    stopRecognition();
-    interimBar.classList.remove('visible');
-  }
+// One tap starts the conversation, another ends it
+talkBtn.addEventListener('click', () => {
+  if (!state.recognitionSupported) return;
+  state.isRecording = !state.isRecording;
+  if (!state.isRecording) flushSpeech(); // don't lose what was just said
+  updateListening();
 });
 
 listenBtn.addEventListener('click', replayLastResponse);
@@ -1392,7 +1907,20 @@ resetBtn.addEventListener('click', resetConversation);
 topicsBtn.addEventListener('click', () => {
   topicsPanel.classList.toggle('visible');
   stageDetails.classList.remove('visible');
+  missionsPanel.classList.remove('visible');
 });
+
+missionsBtn.addEventListener('click', () => {
+  const opening = !missionsPanel.classList.contains('visible');
+  missionsPanel.classList.toggle('visible', opening);
+  topicsPanel.classList.remove('visible');
+  stageDetails.classList.remove('visible');
+  if (opening) loadMissions();
+});
+missionExit.addEventListener('click', leaveMission);
+
+spanishOnlyToggle.addEventListener('change', () => setSpanishOnly(spanishOnlyToggle.checked));
+spanishOnlyPill.addEventListener('click', () => setSpanishOnly(!state.spanishOnly));
 
 // Stage bar click → show details
 stageBar.addEventListener('click', () => {
@@ -1408,11 +1936,11 @@ settingsOverlay.addEventListener('click', (e) => {
 });
 
 langSelect.addEventListener('change', () => {
-  if (state.isRecording) {
-    stopRecognition();
-    setTimeout(() => startRecognition(), 200);
-  }
+  stopRecognition(); // onend restarts it in the new language if the conversation is on
 });
+
+pauseSelect.value = localStorage.getItem('pauseMs') || '1500';
+pauseSelect.addEventListener('change', () => localStorage.setItem('pauseMs', pauseSelect.value));
 
 // Close panels on outside click
 document.addEventListener('click', (e) => {
@@ -1421,6 +1949,9 @@ document.addEventListener('click', (e) => {
   }
   if (!e.target.closest('#stageDetails') && !e.target.closest('#stageBar')) {
     stageDetails.classList.remove('visible');
+  }
+  if (!e.target.closest('#missionsPanel') && !e.target.closest('#missionsBtn')) {
+    missionsPanel.classList.remove('visible');
   }
 });
 
@@ -1452,6 +1983,7 @@ async function init() {
     state.ttsType = data.vibevoice ? 'vibevoice' : 'browser';
   } catch {}
   initRecognition();
+  setSpanishOnly(state.spanishOnly);
   await fetchStage();
   await loadTopics();
   msgCount.textContent = '0';
