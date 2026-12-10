@@ -12,6 +12,7 @@ export default defineConfig(async () => ({
           OPENROUTER_API_KEY: 'test-key',
           STT_API_KEY: 'test-key',
           TTS_API_KEY: 'test-key',
+          PICTURES_API_KEY: 'test-key',
           TURNS_PER_DAY: '5',
           VOICE_REPLIES_PER_MONTH: '3',
         },

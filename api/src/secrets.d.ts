@@ -4,6 +4,7 @@ type Secrets = {
   OPENROUTER_API_KEY: string;
   STT_API_KEY: string;
   TTS_API_KEY: string;
+  PICTURES_API_KEY: string;
   REVENUECAT_API_KEY: string;
 };
 interface Env extends Secrets {}

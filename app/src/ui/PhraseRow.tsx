@@ -14,10 +14,11 @@ type Props = {
   example?: string; // a sentence using the phrase
   selected?: boolean;
   onSelect?: () => void; // makes the row selectable by tapping the words
+  hideMeaning?: boolean; // immersion: show the phrase without its English meaning
 };
 
 /** A phrase with its meaning, a button to hear it, and a button to keep it for review. */
-export function PhraseRow({ phrase, locale, rate, example, selected, onSelect }: Props) {
+export function PhraseRow({ phrase, locale, rate, example, selected, onSelect, hideMeaning }: Props) {
   const { state, savePhrase, removePhrase } = useStore();
   const saved = state.phrases.some((p) => p.language === state.language && p.text === phrase.text);
 
@@ -29,16 +30,16 @@ export function PhraseRow({ phrase, locale, rate, example, selected, onSelect }:
         onPress={onSelect}
         accessibilityRole={onSelect ? 'checkbox' : undefined}
         accessibilityState={onSelect ? { checked: !!selected } : undefined}
-        accessibilityLabel={`${phrase.text}: ${phrase.translation}`}>
+        accessibilityLabel={hideMeaning ? phrase.text : `${phrase.text}: ${phrase.translation}`}>
         <Text style={styles.text}>
           {onSelect ? (selected ? '☑ ' : '☐ ') : ''}
           {phrase.text}
         </Text>
         {phrase.romanization ? <Text style={styles.roman}>{phrase.romanization}</Text> : null}
-        <Text style={styles.meaning}>{phrase.translation}</Text>
+        {hideMeaning ? null : <Text style={styles.meaning}>{phrase.translation}</Text>}
         {example ? <Text style={styles.example}>{example}</Text> : null}
       </Pressable>
-      <IconButton icon="🔊" label={`Hear: ${phrase.translation}`} onPress={() => say(phrase.text, locale, rate)} />
+      <IconButton icon="🔊" label={`Hear: ${hideMeaning ? phrase.text : phrase.translation}`} onPress={() => say(phrase.text, locale, rate)} />
       <IconButton
         icon={saved ? '★' : '☆'}
         label={saved ? 'Remove from saved phrases' : 'Save phrase'}

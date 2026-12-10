@@ -6,12 +6,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { api, ApiError } from './api';
+import { hear, newEar } from './turnTaking';
 import type { Voice } from './types';
 
 const MAX_RECORDING_MS = 30_000;
+const LEVEL_CHECK_MS = 100; // how often hands-free listening reads the microphone level
 
 // Speech doesn't need music quality: mono 16 kHz keeps uploads small and fast.
-const RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16_000, numberOfChannels: 1, bitRate: 32_000 };
+// The level meter is what lets hands-free listening hear the learner stop.
+const RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16_000, numberOfChannels: 1, bitRate: 32_000, isMeteringEnabled: true };
 
 let line = 0; // the latest thing asked to be said; anything older must stay silent
 let playing: { player: AudioPlayer; discard: () => void } | null = null;
@@ -103,50 +106,117 @@ export type VoiceState = 'idle' | 'recording' | 'transcribing';
 
 /**
  * Microphone input. `start()` begins recording; `finish()` stops and resolves with what was said
- * ('' if nothing was understood). Recording stops by itself after 30 seconds.
+ * ('' if nothing was understood, null if nothing was being recorded); `cancel()` stops and throws
+ * the recording away. Recording stops by itself after 30 seconds.
+ *
+ * With `handsFree`, the recording also ends by itself: once the learner has spoken and then paused
+ * for `pauseMs` (reported through `onAutoFinish`), or if they never start (`onNobody`).
  */
-export function useVoiceInput(language: string, onAutoFinish: (text: string) => void, onError: (message: string) => void) {
+export function useVoiceInput(
+  language: string,
+  onAutoFinish: (text: string) => void,
+  onError: (message: string) => void,
+  handsFree?: { pauseMs: number; onNobody: () => void } | null,
+) {
+  const on = { autoFinish: onAutoFinish, error: onError, nobody: handsFree?.onNobody };
+  const pauseMs = handsFree?.pauseMs ?? null;
   const recorder = useAudioRecorder(RECORDING);
   const [state, setState] = useState<VoiceState>('idle');
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timers = useRef<{ limit?: ReturnType<typeof setTimeout>; meter?: ReturnType<typeof setInterval> }>({});
   const busy = useRef(false);
+  const finishing = useRef(false); // a tap and the pause detector can both try to finish the same recording
+  const attempt = useRef(0); // which start() is current: cancelling or leaving the screen abandons one still starting up
+  // The timers outlive a render, so they reach the newest callbacks through this ref.
+  const latest = useRef(on);
+  useEffect(() => {
+    latest.current = on;
+  });
 
-  const finish = useCallback(async (): Promise<string> => {
-    if (timer.current) clearTimeout(timer.current);
-    if (!recorder.isRecording) return '';
+  const stopTimers = useCallback(() => {
+    clearTimeout(timers.current.limit);
+    clearInterval(timers.current.meter);
+    timers.current = {};
+  }, []);
+
+  /** Stops recording and gives the loudspeaker back. Returns false if nothing was being recorded. */
+  const stopRecording = useCallback(async (): Promise<boolean> => {
+    attempt.current++;
+    stopTimers();
+    if (!recorder.isRecording) return false;
+    await recorder.stop();
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    return true;
+  }, [recorder, stopTimers]);
+
+  const finish = useCallback(async (): Promise<string | null> => {
+    if (!recorder.isRecording || finishing.current) return null;
+    finishing.current = true;
     setState('transcribing');
     try {
-      await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }); // back to the loudspeaker
+      await stopRecording();
       return recorder.uri ? await api.transcribe(recorder.uri, language) : '';
     } catch (e) {
-      onError(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
+      latest.current.error(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
       return '';
     } finally {
+      finishing.current = false;
       setState('idle');
     }
-  }, [recorder, language, onError]);
+  }, [recorder, language, stopRecording]);
+
+  const cancel = useCallback(async () => {
+    try {
+      if (await stopRecording()) setState('idle');
+    } catch {
+      setState('idle'); // the recording is being thrown away either way
+    }
+  }, [stopRecording]);
 
   const start = useCallback(async () => {
     if (busy.current || recorder.isRecording) return;
     busy.current = true;
+    const mine = ++attempt.current;
     try {
       const { granted } = await requestRecordingPermissionsAsync();
-      if (!granted) return onError('Allow microphone access in Settings to practice out loud, or type instead.');
+      if (!granted) return latest.current.error('Allow microphone access in Settings to practice out loud, or type instead.');
       stopSpeaking();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
+      if (mine !== attempt.current) return void (await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }));
       recorder.record();
       setState('recording');
-      timer.current = setTimeout(() => finish().then(onAutoFinish), MAX_RECORDING_MS);
+      const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text));
+      timers.current.limit = setTimeout(autoFinish, MAX_RECORDING_MS);
+      if (pauseMs === null) return;
+
+      let ear = newEar();
+      let last = Date.now();
+      let first = true;
+      timers.current.meter = setInterval(() => {
+        const level = recorder.getStatus().metering;
+        if (level === undefined) return; // no level meter here: the learner taps to finish
+        const now = Date.now();
+        if (first) return void ((first = false), (last = now)); // Android's first reading is always silence, whatever the room
+        const heard = hear(ear, level, now - last, pauseMs);
+        ear = heard.ear;
+        last = now;
+        if (heard.verdict === 'finished') autoFinish();
+        else if (heard.verdict === 'nobody') cancel().then(() => latest.current.nobody?.());
+      }, LEVEL_CHECK_MS);
     } catch {
-      onError("Couldn't start the microphone. Try again, or type instead.");
+      latest.current.error("Couldn't start the microphone. Try again, or type instead.");
     } finally {
       busy.current = false;
     }
-  }, [recorder, finish, onAutoFinish, onError]);
+  }, [recorder, pauseMs, finish, cancel]);
 
-  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  // Leaving the screen closes the microphone.
+  useEffect(
+    () => () => {
+      stopRecording().catch(() => {});
+    },
+    [stopRecording],
+  );
 
-  return { state, start, finish };
+  return { state, start, finish, cancel };
 }

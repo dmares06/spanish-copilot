@@ -17,6 +17,11 @@ let voiceStatus = 200;
 let subscriber: Record<string, unknown> = {};
 let storeStatus = 200;
 let storeCalls: { method: string; url: string; key: string }[] = [];
+/** What the stubbed photo provider finds for each search, and how it was asked. */
+const PHOTO = { src: { medium: 'https://images.pexels.com/photos/1/coffee.jpeg?h=350' }, url: 'https://www.pexels.com/photo/coffee-1/', photographer: 'Ana Ruiz' };
+let photos: unknown[] = [];
+let photoStatus = 200;
+let photoCalls: { query: string; key: string }[] = [];
 
 beforeEach(async () => {
   reply = {};
@@ -27,12 +32,19 @@ beforeEach(async () => {
   subscriber = {};
   storeStatus = 200;
   storeCalls = [];
+  photos = [PHOTO];
+  photoStatus = 200;
+  photoCalls = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.includes('/subscribers/')) {
       storeCalls.push({ method: init?.method ?? 'GET', url, key: new Headers(init?.headers).get('Authorization') ?? '' });
       return Response.json({ subscriber }, { status: storeStatus });
     }
     if (url.endsWith('/audio/transcriptions')) return Response.json({ text: ' me duele la cabeza ' });
+    if (url.includes('/search?')) {
+      photoCalls.push({ query: new URL(url).searchParams.get('query') ?? '', key: new Headers(init.headers).get('Authorization') ?? '' });
+      return Response.json({ photos }, { status: photoStatus });
+    }
     const body = JSON.parse(init.body as string);
     if (url.includes('/text-to-speech/')) {
       voiceCalls.push({ url, key: new Headers(init.headers).get('xi-api-key') ?? '', body });
@@ -138,7 +150,7 @@ describe('scenes', () => {
     reply = { reply: 'Claro.', translation: 'Sure.', goals_done: [2, 99, 'x', true, 2], hints: [PHRASE, { bad: 1 }], done: false };
     const body = { ...SCENE, name: 'Elena', text: 'Me duele la cabeza', goals_done: [1], history: [{ role: 'assistant', content: 'Buenas tardes.' }] };
     const data = (await (await post('/v1/scenes/turn', body, await session())).json()) as any;
-    expect(data).toEqual({ reply: { text: 'Claro.', translation: 'Sure.' }, correction: null, goals_done: [1, 2], hints: [PHRASE], done: false });
+    expect(data).toEqual({ reply: { text: 'Claro.', translation: 'Sure.' }, correction: null, goals_done: [1, 2], hints: [PHRASE], pictures: [], done: false });
     expect(modelCalls[0].system).toContain('Elena');
   });
 
@@ -177,6 +189,107 @@ describe('scenes', () => {
     const response = await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, await session());
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain('sk-secret');
+  });
+});
+
+describe('immersion', () => {
+  const turn = (body: object, token: string) => post('/v1/scenes/turn', { ...SCENE, text: 'un cafe please', ...body }, token);
+
+  it('asks for a simpler rephrasing instead of an English translation', async () => {
+    reply = { reply: '¿Lo quiere con leche?', simpler: '¿Café con leche? ¿Sí o no?', translation: 'ignored', correction: '→ "un café, por favor" — "please" es "por favor"' };
+    const data = (await (await turn({ immersion: true }, await session())).json()) as any;
+    expect(data.reply).toEqual({ text: '¿Lo quiere con leche?', translation: '¿Café con leche? ¿Sí o no?' });
+    expect(data.correction).toContain('por favor');
+    expect(modelCalls[0].system).toContain('"simpler"');
+    expect(modelCalls[0].system).toContain('coaching note in very simple Spanish (no English)');
+    expect(modelCalls[0].system).not.toContain('"translation": "natural English translation of your reply"');
+  });
+
+  it('keeps English meanings and coaching when it is off', async () => {
+    reply = { reply: '¿Lo quiere con leche?', translation: 'Do you want it with milk?', simpler: 'ignored' };
+    const data = (await (await turn({}, await session())).json()) as any;
+    expect(data.reply.translation).toBe('Do you want it with milk?');
+    expect(modelCalls[0].system).toContain('coaching note in English');
+    expect(modelCalls[0].system).not.toContain('"simpler"');
+  });
+
+  it('rejects a setting that is not true or false', async () => {
+    expect((await turn({ immersion: 'yes' }, await session())).status).toBe(422);
+    expect(modelCalls).toHaveLength(0);
+  });
+});
+
+describe('pictures', () => {
+  const COFFEE = { word: 'el café', search: 'Coffee Cup', emoji: '☕' };
+  const turn = async (pictures: unknown, token: string, on?: Env) => {
+    reply = { reply: 'Aquí tiene su café.', translation: 'Here is your coffee.', pictures };
+    return (await (await post('/v1/scenes/turn', { ...SCENE, text: 'un café' }, token, on)).json()) as any;
+  };
+
+  it('shows a photo for something the reply mentions, with its credit', async () => {
+    const data = await turn([COFFEE], await session());
+    expect(data.pictures).toEqual([
+      { word: 'el café', emoji: '☕', photo: { url: PHOTO.src.medium, page: PHOTO.url, credit: 'Ana Ruiz' } },
+    ]);
+    expect(photoCalls).toEqual([{ query: 'coffee cup', key: 'test-key' }]);
+  });
+
+  it('looks each thing up once and reuses it for everyone, including when nothing matched', async () => {
+    const token = await session();
+    await turn([COFFEE], token);
+    photos = [];
+    const none = { word: 'la llave', search: 'door key', emoji: '🔑' };
+    await turn([none], token);
+    const again = await turn([COFFEE, none], await session());
+    expect(again.pictures).toEqual([expect.objectContaining({ word: 'el café', photo: expect.any(Object) }), { word: 'la llave', emoji: '🔑' }]);
+    expect(photoCalls.map((c) => c.query)).toEqual(['coffee cup', 'door key']);
+  });
+
+  it('keeps at most two, and drops anything malformed', async () => {
+    const data = await turn([{ search: 'no word' }, 'junk', null, { word: 'el pan', search: 'bread', emoji: '🍞' }, COFFEE, { word: 'la sal', search: 'salt', emoji: '🧂' }], await session());
+    expect(data.pictures.map((p: any) => p.word)).toEqual(['el pan', 'el café']);
+    expect((await turn('not a list', await session())).pictures).toEqual([]);
+  });
+
+  it('never sends the photo provider anything but plain words', async () => {
+    const tricky = ['coffee&per_page=80', 'https://evil.example/x', 'café', 'a', 'x'.repeat(60), 'DROP TABLE; --', ''];
+    for (const search of tricky) {
+      const data = await turn([{ word: 'el café', search, emoji: '☕' }], await session());
+      expect(data.pictures).toEqual([{ word: 'el café', emoji: '☕' }]);
+    }
+    expect(photoCalls).toHaveLength(0);
+    expect((await turn([{ word: 'el café', search: 'https://evil.example/x', emoji: 'not an emoji' }], await session())).pictures).toEqual([]);
+    expect((await turn([{ word: 'el café', search: 'a very long list of words', emoji: '☕' }], await session())).pictures).toEqual([{ word: 'el café', emoji: '☕' }]);
+    expect(photoCalls).toHaveLength(0);
+  });
+
+  it('only passes on photos hosted by the provider', async () => {
+    for (const [i, bad] of [
+      { ...PHOTO, src: { medium: 'https://evil.example/tracker.png' } },
+      { ...PHOTO, src: { medium: 'http://images.pexels.com/photos/1/a.jpeg' } },
+      { ...PHOTO, url: 'javascript:alert(1)' },
+      { src: {} },
+    ].entries()) {
+      photos = [bad];
+      const data = await turn([{ word: 'la taza', search: `cup ${'abcd'[i]}`, emoji: '☕' }], await session());
+      expect(data.pictures).toEqual([{ word: 'la taza', emoji: '☕' }]);
+    }
+  });
+
+  it('falls back to the emoji when the provider fails, and tries again next time', async () => {
+    const token = await session();
+    photoStatus = 500;
+    expect((await turn([COFFEE], token)).pictures).toEqual([{ word: 'el café', emoji: '☕' }]);
+    photoStatus = 200;
+    expect((await turn([COFFEE], token)).pictures[0].photo).toBeDefined();
+    expect(photoCalls).toHaveLength(2);
+  });
+
+  it('shows emoji only when no photo provider is configured', async () => {
+    const data = await turn([COFFEE], await session(), withEnv({ PICTURES_API_KEY: '' }));
+    expect(data.pictures).toEqual([{ word: 'el café', emoji: '☕' }]);
+    expect(photoCalls).toHaveLength(0);
+    expect(((await (await call('/health', { env: withEnv({ PICTURES_API_KEY: '' }) })).json()) as any).pictures).toBe(false);
   });
 });
 
@@ -352,7 +465,7 @@ describe('public pages and hardening', () => {
   });
 
   it('reports which optional services are configured, without details', async () => {
-    expect(await (await call('/health')).json()).toEqual({ status: 'ok', payments: false, natural_voices: true });
+    expect(await (await call('/health')).json()).toEqual({ status: 'ok', payments: false, natural_voices: true, pictures: true });
   });
 
   it('sends security headers', async () => {

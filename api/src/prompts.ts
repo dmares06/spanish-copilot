@@ -94,9 +94,20 @@ Respond with a single JSON object and nothing else:
 }`;
 }
 
-/** Puts the model in character for one turn of the conversation. */
-export function turnPrompt(scene: Scene): string {
+/**
+ * Puts the model in character for one turn of the conversation.
+ * With `immersion` nothing the learner reads is in English: the meaning of a line is a simpler
+ * rephrasing in the language itself, and coaching notes are written in it too.
+ */
+export function turnPrompt(scene: Scene, immersion = false): string {
   const roman = romanized(scene) ? '\n  "romanization": "your reply in Latin letters",' : '';
+  const name = scene.language.name;
+  const meaning = immersion
+    ? `"simpler": "the same message again in the simplest, shortest ${name} you can manage, for a learner who did not understand it. No English"`
+    : '"translation": "natural English translation of your reply"';
+  const note = immersion
+    ? `a short coaching note in very simple ${name} (no English) about the learner's LAST message, only if it had a real mistake in grammar or word choice that matters, or if they used English words. Format: '→ "<corrected phrase, or how to say what they meant in ${name}>" — <reason in a few very simple words>'`
+    : `a short coaching note in English about the learner's LAST message, only if it had a real mistake in grammar or word choice that matters. Format: 'Better: "<corrected phrase>" — <reason in a few words>'`;
   return `You are an actor in a conversation-practice app. A language learner is rehearsing a real-life situation and you play the person they would talk to. Your character's name is ${scene.name}.
 
 ${situation(scene)}
@@ -118,11 +129,12 @@ The learner's messages come from speech recognition, so ignore missing punctuati
 
 Respond with a single JSON object and nothing else:
 {
-  "reply": "your in-character line in ${scene.language.name}",${roman}
-  "translation": "natural English translation of your reply",
-  "correction": null or a short coaching note in English about the learner's LAST message, only if it had a real mistake in grammar or word choice that matters. Format: 'Better: "<corrected phrase>" — <reason in a few words>'. Use null when the message was fine or the issue is only punctuation or accents,
+  "reply": "your in-character line in ${name}",${roman}
+  ${meaning},
+  "correction": null or ${note}. Use null when the message was fine or the issue is only punctuation or accents,
   "goals_done": [numbers of ALL goals the learner has completed so far in the whole conversation],
   "hints": [exactly 3 different things the learner could naturally say NEXT, each as ${phraseShape(scene)}, matched to their level, at least one moving toward their next unfinished goal],
+  "pictures": [0 to 2 everyday things named in your reply that a photo can show (food, drinks, objects, animals, places, vehicles), each as {"word": "the word as you used it in ${name}", "search": "a 1-3 word English photo search, lowercase", "emoji": "one emoji"}. Use [] when the reply names nothing a photo can show],
   "done": true only if the scene has reached its natural end (goals accomplished and goodbyes said), otherwise false
 }`;
 }
