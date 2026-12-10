@@ -9,7 +9,7 @@
  *   POST /v1/account/sync     re-read purchases from the store (after buying or restoring)
  *   DELETE /v1/account        erase what the server holds about the caller
  *   POST /v1/scenes/start     localize the character; get the opening line, hints and cheat sheet
- *   POST /v1/scenes/turn      the learner said something; the character answers
+ *   POST /v1/scenes/turn      the learner said something; the character answers, with photos of things it mentions
  *   POST /v1/scenes/hints     what the learner could say next
  *   POST /v1/scenes/review    coaching summary after the scene
  *   POST /v1/vocabulary       one group of the core 1,000 words, translated
@@ -31,6 +31,7 @@ import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalo
 import { fail } from './errors';
 import { privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
+import { picturesFor } from './pictures';
 import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
 import { NO_NATURAL_VOICE, speak, VOICES } from './voices';
@@ -64,6 +65,7 @@ const SceneRequest = z.object({
 const TurnRequest = SceneRequest.extend({
   text: z.string().trim().min(1).max(MAX_LINE),
   goals_done: z.array(z.number().int()).max(20).default([]),
+  immersion: z.boolean().default(false), // no English in what the learner reads during the conversation
 });
 const VocabularyRequest = z.object({ group: z.string().max(40), language: z.string().max(8), country: z.string().max(4).default('') });
 const SpeechRequest = z.object({
@@ -98,8 +100,11 @@ function sceneFrom(req: SceneRequest): Scene {
 const transcript = (history: SceneRequest['history']) =>
   history.map((t) => `${t.role === 'user' ? 'LEARNER' : 'OTHER'}: ${t.content}`).join('\n');
 
-const asLine = (data: Record<string, unknown>, key: string) =>
-  phrases([{ text: data[key], translation: data.translation, romanization: data.romanization }], 1)[0];
+/** A spoken line with the meaning shown on tap: English, or in immersion mode a simpler rephrasing. */
+const asLine = (data: Record<string, unknown>, key: string, meaning: unknown = data.translation) =>
+  phrases([{ text: data[key], translation: meaning, romanization: data.romanization }], 1)[0];
+
+const TURN_TOKENS = 700; // the line, its meaning, a note, three hints and pictures; more in non-Latin scripts
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 const app = new Hono<{ Bindings: Env; Variables: { user: string; account: Account } }>();
@@ -125,7 +130,9 @@ app.onError((error, c) => {
 });
 app.notFound((c) => c.json({ detail: 'Not found.' }, 404));
 
-app.get('/health', (c) => c.json({ status: 'ok', payments: (c.env.PAYMENTS as string) === 'on', natural_voices: !!c.env.TTS_API_KEY }));
+app.get('/health', (c) =>
+  c.json({ status: 'ok', payments: (c.env.PAYMENTS as string) === 'on', natural_voices: !!c.env.TTS_API_KEY, pictures: !!c.env.PICTURES_API_KEY }),
+);
 app.get('/privacy', (c) => c.html(privacyPage(c.env)));
 app.get('/terms', (c) => c.html(termsPage(c.env)));
 app.get('/support', (c) => c.html(supportPage(c.env)));
@@ -209,10 +216,10 @@ app.post('/v1/scenes/turn', async (c) => {
   }));
   messages.push({ role: 'user', content: req.text });
 
-  const raw = await complete(c.env, turnPrompt(scene), messages);
+  const raw = await complete(c.env, turnPrompt(scene, req.immersion), messages, TURN_TOKENS);
   // If the model ignored the format, treat the whole response as the spoken line.
   const data = parseObject(raw) ?? { reply: raw };
-  const reply = asLine(data, 'reply');
+  const reply = asLine(data, 'reply', req.immersion ? data.simpler : data.translation);
   if (!reply) fail(502, 'No reply came back. Try again.');
 
   const goalCount = goalsOf(scene).length;
@@ -224,6 +231,7 @@ app.post('/v1/scenes/turn', async (c) => {
     correction: text(data.correction, 300) || null,
     goals_done: [...new Set(done)].sort((a, b) => a - b),
     hints: phrases(data.hints, 3),
+    pictures: await picturesFor(c.env, data.pictures, (work) => c.executionCtx.waitUntil(work)),
     done: data.done === true,
   });
 });

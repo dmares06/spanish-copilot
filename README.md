@@ -29,13 +29,14 @@ api/        Cloudflare Worker (TypeScript, Hono): a small stateless API, free ti
   src/catalog.ts  scenarios, languages, countries, levels, the word bank (vocabulary.json)
   src/llm.ts      conversation model client      src/speech.ts  speech-recognition client
   src/voices.ts   natural voices (text to speech)
+  src/pictures.ts photos for new words in a reply
   src/access.ts   anonymous sessions, rate limits, allowances for the free and paid plans
   src/billing.ts  what a user has paid for (asks RevenueCat, remembers the answer)
   src/pages.ts    the public privacy, terms and support pages (text in legal/)
   migrations/     the database (D1): usage counters, plans, and content generated once (scene openings, translated words)
 ```
 
-How a turn works: the app records you → `POST /v1/transcribe` (Whisper) → `POST /v1/scenes/turn` (the model answers in character and returns the reply, its translation, a correction if needed, which goals are done, and three hints) → `POST /v1/speech` reads the reply with a natural voice (ElevenLabs). If that fails, or the month's allowance is used up, the phone's built-in voice says it instead, so a conversation never goes silent. No conversation or recording is stored.
+How a turn works: the app records you → `POST /v1/transcribe` (Whisper) → `POST /v1/scenes/turn` (the model answers in character and returns the reply, its translation, a correction if needed, which goals are done, three hints, and up to two things in the reply worth a picture, each with a stock photo from Pexels or an emoji) → `POST /v1/speech` reads the reply with a natural voice (ElevenLabs). If that fails, or the month's allowance is used up, the phone's built-in voice says it instead, so a conversation never goes silent. By default the conversation is hands-free: the microphone opens when the character stops talking and your turn is sent when you pause (Settings switches to tap to talk). Immersion, also in Settings, keeps English out of the conversation: instead of a translation the character can say it again more simply, and corrections come in the language you are learning. No conversation or recording is stored.
 
 Scenario text is written once in English. When a scene starts, the model localizes the character's name, opening line and cheat-sheet phrases for the chosen language and country; that result is cached, so each combination is generated once. The word bank works the same way: 1,000 entries in English, in 40 groups, each group translated once per language and country.
 
@@ -58,7 +59,7 @@ On top of these are ceilings for everyone together, which cap what a day can cos
 ```bash
 cd api
 npm install
-cp .dev.vars.example .dev.vars            # add OPENROUTER_API_KEY, STT_API_KEY and TTS_API_KEY
+cp .dev.vars.example .dev.vars            # add OPENROUTER_API_KEY, STT_API_KEY and TTS_API_KEY (PICTURES_API_KEY is optional)
 npx wrangler d1 migrations apply copiloto --local
 npm run dev                               # API on http://localhost:8787
 
@@ -80,6 +81,8 @@ Tests: `cd api && npm test && npm run typecheck`, and `cd app && npm test && npm
 - The say-it check compares what speech recognition understood with the target phrase. It tells you whether you were understood, not how native you sound.
 - The six natural voices are ElevenLabs' stock English-speaking voices using a multilingual model. They speak every supported language, but not with a regional accent; Thai has no natural voice and uses the phone's. Word-bank and phrase playback use the phone's voice so they don't spend the allowance.
 - Trip passes and top-ups belong to the install they were bought on. They survive a reinstall on the same phone, but do not move to a new phone. Subscriptions do, through "Restore purchases".
+- Hands-free listening decides you have finished from how loud the microphone is, measured against the room. It has been tested in a browser with recorded audio, not yet on phones in noisy places; tap to talk is the fallback.
+- Immersion covers the conversation itself. The briefing, mission goals, results and the app's own buttons stay in English.
 - Purchases have been tested against a stand-in for the store, not against the App Store itself.
 - Scenario and language content is AI-assisted and has not been reviewed by native speakers.
 - The word bank is one core list of high-frequency meanings translated into each language, not a separate corpus-derived frequency ranking per language.

@@ -6,10 +6,10 @@ import { api, ApiError } from '@/lib/api';
 import { useCatalog } from '@/lib/catalog';
 import { dailyIndex, dayKey, starsFor, xpFor } from '@/lib/progress';
 import { useStore } from '@/lib/store';
-import type { Country, Language, Level, Phrase, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
+import type { Country, Language, Level, Phrase, Picture, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
 import { chooseVoice, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 
-export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string };
+export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[] };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
 export type Outcome = { stars: number; xp: number };
 
@@ -32,8 +32,11 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   const [needsUpgrade, setNeedsUpgrade] = useState(false); // the error is the free plan's limit
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [listenCue, setListenCue] = useState(0); // goes up each time a line has been heard out: the learner's turn
   const nextId = useRef(1);
   const alive = useRef(true);
+  const pictured = useRef(new Set<string>()); // words already shown with a picture in this conversation
+  const { immersion } = state;
 
   const report = useCallback((e: unknown) => {
     if (!alive.current) return;
@@ -60,9 +63,14 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   );
   const history: Turn[] = useMemo(() => messages.map((m) => ({ role: m.role, content: m.text })), [messages]);
 
-  /** Says one of the character's lines: with a natural voice while this month's allowance lasts, else the phone's. */
+  const cueLearner = useCallback(() => alive.current && setListenCue((n) => n + 1), []);
+
+  /**
+   * Says one of the character's lines: with a natural voice while this month's allowance lasts, else the phone's.
+   * When the line has been heard out it is the learner's turn, unless `onDone` says what happens instead.
+   */
   const speak = useCallback(
-    (text: string, onDone?: () => void) => {
+    (text: string, onDone: () => void = cueLearner) => {
       const voice = language.natural_voice ? chooseVoice(state.voice, start?.gender, catalog?.voices ?? []) : null;
       if (!voice || account?.voice_left === 0) return say(text, country.locale, level.speech_rate, onDone);
       sayNaturally(text, voice, language.code, country.locale, level.speech_rate, onDone).then((left) => {
@@ -71,7 +79,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
         if (left === 0 && alive.current) setError(VOICE_USED_UP);
       });
     },
-    [language, country, level, start, catalog, state.voice, account?.voice_left, setVoiceLeft],
+    [language, country, level, start, catalog, state.voice, account?.voice_left, setVoiceLeft, cueLearner],
   );
 
   const fetchStart = useCallback(() => {
@@ -95,7 +103,9 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
 
   const begin = useCallback(() => {
     if (!start) return;
-    setMessages([{ ...start.opening, id: nextId.current++, role: 'assistant' }]);
+    // The opening's meaning is in English, so immersion leaves it out.
+    setMessages([{ ...start.opening, translation: immersion ? '' : start.opening.translation, id: nextId.current++, role: 'assistant' }]);
+    pictured.current.clear();
     setHints(start.hints);
     setGoalsDone([]);
     setHintsUsed(0);
@@ -103,7 +113,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     setReview(null);
     setPhase('talking');
     speak(start.opening.text);
-  }, [start, speak]);
+  }, [start, speak, immersion]);
 
   const finish = useCallback(() => {
     stopSpeaking();
@@ -138,11 +148,14 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
       const mine: Message = { id: nextId.current++, role: 'user', text: text.trim(), translation: '' };
       setMessages((m) => [...m, mine]);
       try {
-        const result = await api.turn(ref, history, mine.text, goalsDone);
+        const result = await api.turn(ref, history, mine.text, goalsDone, immersion);
         if (!alive.current) return true;
+        // Each thing is pictured once per conversation, the first time it comes up.
+        const pictures = result.pictures.filter((p) => !pictured.current.has(p.word.toLowerCase()));
+        pictures.forEach((p) => pictured.current.add(p.word.toLowerCase()));
         setMessages((m) => [
           ...m.map((x) => (x.id === mine.id && result.correction ? { ...x, correction: result.correction } : x)),
-          { ...result.reply, id: nextId.current++, role: 'assistant' },
+          { ...result.reply, pictures, id: nextId.current++, role: 'assistant' },
         ]);
         setGoalsDone(result.goals_done);
         setHints(result.hints);
@@ -156,7 +169,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
         if (alive.current) setBusy(false);
       }
     },
-    [busy, ref, history, goalsDone, speak, report, clearError],
+    [busy, ref, history, goalsDone, immersion, speak, report, clearError],
   );
 
   /** The learner asked for help. Uses the hints that came with the last reply, or fetches some. */
@@ -171,7 +184,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     }
   }, [hints, ref, history, report]);
 
-  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, load, begin, send, askForHints, finish, speak, clearError };
+  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, clearError };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

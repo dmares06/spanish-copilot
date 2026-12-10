@@ -26,6 +26,8 @@ export type AppState = {
   dailyDone: string; // the last day the daily scene was completed
   reminderHour: number | null;
   voice: string; // 'auto' (match the character), a voice id, or 'phone' (the phone's built-in voice)
+  handsFree: boolean; // the microphone opens by itself after each reply and hears when the learner stops
+  immersion: boolean; // no English during a conversation
 };
 
 const INITIAL: AppState = {
@@ -40,6 +42,8 @@ const INITIAL: AppState = {
   dailyDone: '',
   reminderHour: null,
   voice: 'auto',
+  handsFree: true,
+  immersion: false,
 };
 
 type Store = {

@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { Country, Language, Level } from '@/lib/types';
+import { useStore } from '@/lib/store';
+import { pauseFor } from '@/lib/turnTaking';
+import type { Country, Language, Level, Picture } from '@/lib/types';
 import { useVoiceInput } from '@/lib/voice';
 import { H2, IconButton, Muted, Notice, tap } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
@@ -12,9 +14,14 @@ import type { Message, SceneSession } from './useScene';
 
 type Props = { session: SceneSession; language: Language; country: Country; level: Level };
 
-/** The conversation: what was said, the mission tracker, hints, and the microphone. */
+/**
+ * The conversation: what was said, the mission tracker, hints, and the microphone.
+ * Hands-free, the microphone opens by itself whenever a line has been heard out, and closes while
+ * anything else is playing so it never records the app's own voice.
+ */
 export function Conversation({ session, language, country, level }: Props) {
-  const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, send, askForHints, speak, clearError } = session;
+  const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, listenCue, send, askForHints, speak, clearError } = session;
+  const { handsFree, immersion } = useStore().state;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -32,7 +39,20 @@ export function Conversation({ session, language, country, level }: Props) {
     },
     [send],
   );
-  const voice = useVoiceInput(language.code, heard, setNote);
+  const paused = useCallback(() => setNote("Paused. Tap the microphone when you're ready."), []);
+  const voice = useVoiceInput(language.code, heard, setNote, handsFree ? { pauseMs: pauseFor(level.speech_rate), onNobody: paused } : null);
+  const { start: listen, cancel: stopListening } = voice;
+  const canListen = handsFree && !typing && !hintsOpen;
+
+  // A line has been heard out: it's the learner's turn.
+  const lastCue = useRef(listenCue);
+  useEffect(() => {
+    if (listenCue === lastCue.current) return;
+    lastCue.current = listenCue;
+    if (canListen) listen();
+    // Only a new cue opens the microphone; closing hints or the keyboard does it explicitly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenCue]);
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
@@ -41,8 +61,25 @@ export function Conversation({ session, language, country, level }: Props) {
   const onMic = async () => {
     tap();
     clearError();
-    if (voice.state === 'idle') voice.start();
-    else if (voice.state === 'recording') heard(await voice.finish());
+    setNote(null);
+    if (voice.state === 'idle') return listen();
+    const text = voice.state === 'recording' ? await voice.finish() : null;
+    if (text !== null) heard(text);
+  };
+
+  const replay = (text: string) => {
+    stopListening();
+    speak(text);
+  };
+
+  const type = () => {
+    stopListening();
+    setTyping(true);
+  };
+
+  const useMic = () => {
+    setTyping(false);
+    if (handsFree) listen();
   };
 
   const sendDraft = async () => {
@@ -52,8 +89,14 @@ export function Conversation({ session, language, country, level }: Props) {
   };
 
   const openHints = () => {
+    stopListening(); // the hints are read aloud
     setHintsOpen(true);
     askForHints();
+  };
+
+  const closeHints = () => {
+    setHintsOpen(false);
+    if (handsFree && !typing) listen();
   };
 
   return (
@@ -76,7 +119,7 @@ export function Conversation({ session, language, country, level }: Props) {
 
       <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled">
         {messages.map((m) => (
-          <Bubble key={m.id} message={m} onReplay={() => speak(m.text)} />
+          <Bubble key={m.id} message={m} immersion={immersion} onReplay={() => replay(m.text)} />
         ))}
         {busy && <ActivityIndicator color={color.muted} style={styles.thinking} />}
       </ScrollView>
@@ -85,7 +128,7 @@ export function Conversation({ session, language, country, level }: Props) {
         {(error || note) && <Notice text={error ?? note!} action={error && needsUpgrade ? { title: 'See plans', onPress: () => router.push('/upgrade') } : undefined} />}
         {typing ? (
           <View style={styles.typeRow}>
-            <IconButton icon="🎙️" label="Use the microphone" onPress={() => setTyping(false)} />
+            <IconButton icon="🎙️" label="Use the microphone" onPress={useMic} />
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -106,24 +149,24 @@ export function Conversation({ session, language, country, level }: Props) {
           <View style={styles.micRow}>
             <IconButton icon="💡" label="Show hints" onPress={openHints} style={styles.side} />
             <Mic state={busy ? 'transcribing' : voice.state} onPress={onMic} />
-            <IconButton icon="⌨️" label="Type instead" onPress={() => setTyping(true)} style={styles.side} />
+            <IconButton icon="⌨️" label="Type instead" onPress={type} style={styles.side} />
           </View>
         )}
         {!typing && (
           <Muted style={styles.micLabel}>
-            {voice.state === 'recording' ? 'Listening… tap when you finish' : busy || voice.state === 'transcribing' ? 'One moment…' : 'Tap and speak'}
+            {voice.state === 'recording' ? (handsFree ? 'Listening… just talk' : 'Listening… tap when you finish') : busy || voice.state === 'transcribing' ? 'One moment…' : 'Tap and speak'}
           </Muted>
         )}
       </View>
 
-      <Modal visible={hintsOpen} transparent animationType="slide" onRequestClose={() => setHintsOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setHintsOpen(false)} accessibilityLabel="Close hints" />
+      <Modal visible={hintsOpen} transparent animationType="slide" onRequestClose={closeHints}>
+        <Pressable style={styles.backdrop} onPress={closeHints} accessibilityLabel="Close hints" />
         <View style={styles.sheet}>
           <H2>You could say…</H2>
           {hints.length === 0 ? (
             <ActivityIndicator color={color.brand} style={{ padding: space.xl }} />
           ) : (
-            hints.map((h) => <PhraseRow key={h.text} phrase={h} locale={country.locale} rate={level.speech_rate} />)
+            hints.map((h) => <PhraseRow key={h.text} phrase={h} locale={country.locale} rate={level.speech_rate} hideMeaning={immersion} />)
           )}
           <Muted style={{ marginTop: space.md }}>Listen, close this, then say it yourself.</Muted>
         </View>
@@ -132,7 +175,7 @@ export function Conversation({ session, language, country, level }: Props) {
   );
 }
 
-function Bubble({ message, onReplay }: { message: Message; onReplay: () => void }) {
+function Bubble({ message, immersion, onReplay }: { message: Message; immersion: boolean; onReplay: () => void }) {
   const [showMeaning, setShowMeaning] = useState(false);
   if (message.role === 'user') {
     return (
@@ -152,17 +195,57 @@ function Bubble({ message, onReplay }: { message: Message; onReplay: () => void 
     <Pressable
       style={[styles.bubble, styles.theirs]}
       onPress={() => setShowMeaning((v) => !v)}
-      accessibilityHint="Tap to show or hide the English meaning">
+      disabled={!message.translation}
+      accessibilityHint={immersion ? 'Tap to show or hide a simpler way to say it' : 'Tap to show or hide the English meaning'}>
       <Text style={styles.bubbleText}>{message.text}</Text>
       {message.romanization ? <Text style={styles.roman}>{message.romanization}</Text> : null}
       {showMeaning && <Text style={styles.meaning}>{message.translation}</Text>}
+      {message.pictures?.length ? <Pictures pictures={message.pictures} /> : null}
       <View style={styles.bubbleActions}>
         <Pressable onPress={onReplay} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hear it again">
           <Text style={styles.action}>🔊 Again</Text>
         </Pressable>
-        <Text style={styles.action}>{showMeaning ? 'Hide meaning' : 'Tap for meaning'}</Text>
+        {message.translation ? <Text style={styles.action}>{showMeaning ? 'Hide' : immersion ? 'Say it simpler' : 'Tap for meaning'}</Text> : null}
       </View>
     </Pressable>
+  );
+}
+
+/** Photos of things the line mentions, labelled in the language being learned. */
+function Pictures({ pictures }: { pictures: Picture[] }) {
+  const credited = pictures.find((p) => p.photo)?.photo;
+  return (
+    <View style={styles.pictures}>
+      <View style={styles.pictureRow}>
+        {pictures.map((p) => (
+          <PictureCard key={p.word} picture={p} />
+        ))}
+      </View>
+      {credited && (
+        <Pressable onPress={() => Linking.openURL(credited.page).catch(() => {})} hitSlop={8} accessibilityRole="link">
+          <Text style={styles.credit}>Photos from Pexels</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function PictureCard({ picture }: { picture: Picture }) {
+  const [failed, setFailed] = useState(false);
+  const photo = failed ? undefined : picture.photo;
+  return (
+    <View style={styles.picture} accessible accessibilityLabel={picture.word}>
+      {photo ? (
+        <Image source={{ uri: photo.url }} style={styles.photo} resizeMode="cover" onError={() => setFailed(true)} />
+      ) : (
+        <View style={[styles.photo, styles.emojiBox]}>
+          <Text style={styles.emoji}>{picture.emoji || '🖼️'}</Text>
+        </View>
+      )}
+      <Text style={styles.pictureWord} numberOfLines={1}>
+        {picture.word}
+      </Text>
+    </View>
   );
 }
 
@@ -208,6 +291,14 @@ const styles = StyleSheet.create({
   meaning: { fontSize: 15, color: color.muted, marginTop: 6 },
   bubbleActions: { flexDirection: 'row', gap: space.lg, marginTop: space.sm },
   action: { fontSize: 13, fontWeight: '700', color: color.muted },
+  pictures: { marginTop: space.sm, gap: space.xs },
+  pictureRow: { flexDirection: 'row', gap: space.sm },
+  picture: { width: 112, borderRadius: radius.md, backgroundColor: color.bg, overflow: 'hidden' },
+  photo: { width: 112, height: 96 },
+  emojiBox: { alignItems: 'center', justifyContent: 'center', backgroundColor: color.brandSoft },
+  emoji: { fontSize: 44 },
+  pictureWord: { fontSize: 14, fontWeight: '800', color: color.ink, textAlign: 'center', paddingVertical: 6, paddingHorizontal: 6 },
+  credit: { fontSize: 11, color: color.muted, textDecorationLine: 'underline' },
   correction: { backgroundColor: color.warnSoft, borderRadius: radius.md, padding: 10 },
   correctionText: { fontSize: 14, lineHeight: 19, color: color.warn },
   dock: { padding: space.lg, paddingTop: space.md, gap: space.sm, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.bg },

@@ -14,9 +14,10 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
 
 - [ ] Apple Developer Program ($99 a year). Then in App Store Connect: sign the Paid Apps agreement and add tax and banking details. Purchases do not work until this is done.
 - [ ] Apply for Apple's Small Business Program (15% commission instead of 30%)
-- [ ] Cloudflare (free), OpenRouter, Groq, ElevenLabs, RevenueCat (free to start), Expo (free)
+- [ ] Cloudflare (free), OpenRouter, Groq, ElevenLabs, Pexels (free), RevenueCat (free to start), Expo (free)
 - [ ] ElevenLabs: move to a paid plan before launch. Check their terms: the free plan is, as far as I know, not licensed for commercial use.
 - [ ] Set a monthly spending limit at OpenRouter, Groq and ElevenLabs
+- [ ] Pexels: the free key allows 200 photo searches an hour. Each search term is looked up once and then reused, so that goes a long way; before a big launch, ask Pexels to lift the limit (free, they ask to see the photo credit in the app).
 
 ## 3. Put the server online 📱
 
@@ -27,9 +28,10 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
    - `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
    - `SESSION_SECRET`: any random text of 32 or more characters
    - `OPENROUTER_API_KEY`, `STT_API_KEY` (Groq), `TTS_API_KEY` (ElevenLabs, text-to-speech permission only)
+   - `PICTURES_API_KEY` (Pexels). Optional: without it, new words show an emoji instead of a photo.
    - `REVENUECAT_API_KEY`: add this one after step 5
 5. [ ] Actions → Deploy API → Run workflow. It prints the server's address (`https://copiloto-api.<you>.workers.dev`).
-6. [ ] Open `<address>/health`. It should say `"status":"ok"` and `"natural_voices":true`. Open `<address>/privacy`, `/terms` and `/support` and read them.
+6. [ ] Open `<address>/health`. It should say `"status":"ok"`, `"natural_voices":true` and `"pictures":true`. Open `<address>/privacy`, `/terms` and `/support` and read them.
 
 **Important:** `PAYMENTS` in `api/wrangler.jsonc` starts as `"off"`: `/health` says `"payments":false` and every user gets the full plan for free. That is right for your own testing and wrong for launch. Step 5 switches it on.
 

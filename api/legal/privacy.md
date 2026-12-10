@@ -9,6 +9,7 @@ Effective {{DATE}}
 - **Your voice, while you practice.** When you speak, the recording is sent to our server and on to a speech-recognition provider to be turned into text. We do not store recordings.
 - **Your conversation.** The text of the current conversation, and any situation you describe yourself, is sent to an AI model provider to produce the other person's reply, hints and coaching. We do not store conversations.
 - **The other person's lines.** The text of each reply is sent to a voice provider to be read aloud. We do not store the audio.
+- **Pictures.** To show a photo of something mentioned in a conversation, our server sends a search word such as "coffee" to a photo provider. Your app then loads the photo from that provider, which sees your device's network address, as any website does. Nothing else about you or your conversation is sent.
 - **A random identifier for your install.** It lets usage limits and purchases apply to you. It is not linked to your name, email address, advertising identifier or contacts.
 - **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically.
 - **Purchases.** If you buy a plan, Apple processes the payment. We receive which product was bought and when, linked to the random identifier. We never see your card or Apple account details.
@@ -26,6 +27,7 @@ We do not collect your name, email address, location, contacts or photos. There 
 - **OpenRouter**, and the AI model provider it routes to, generate the conversation.
 - **Groq** turns speech into text.
 - **ElevenLabs** turns text into speech.
+- **Pexels** provides the photos.
 - **RevenueCat** and **Apple** handle purchases.
 
 They process data only to provide these services, under their own terms and privacy policies, and may process it in the United States and other countries.

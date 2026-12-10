@@ -2,7 +2,7 @@
 #
 # Repository secrets it reads (Settings > Secrets and variables > Actions):
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   required
-#   SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY, TTS_API_KEY, REVENUECAT_API_KEY
+#   SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY, TTS_API_KEY, PICTURES_API_KEY, REVENUECAT_API_KEY
 #     each is copied to the Worker when it is set here; leave one out to keep the Worker's current value
 name: Deploy API
 on:
@@ -53,9 +53,10 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           STT_API_KEY: ${{ secrets.STT_API_KEY }}
           TTS_API_KEY: ${{ secrets.TTS_API_KEY }}
+          PICTURES_API_KEY: ${{ secrets.PICTURES_API_KEY }}
           REVENUECAT_API_KEY: ${{ secrets.REVENUECAT_API_KEY }}
         run: |
-          for name in SESSION_SECRET OPENROUTER_API_KEY STT_API_KEY TTS_API_KEY REVENUECAT_API_KEY; do
+          for name in SESSION_SECRET OPENROUTER_API_KEY STT_API_KEY TTS_API_KEY PICTURES_API_KEY REVENUECAT_API_KEY; do
             value="${!name}"
             if [ -n "$value" ]; then printf '%s' "$value" | npx wrangler secret put "$name"; fi
           done

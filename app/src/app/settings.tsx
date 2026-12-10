@@ -101,6 +101,32 @@ export default function Settings() {
           <Muted>{voiceStatus ?? 'Who you hear in conversations. "Match the person" picks a voice that fits whoever you are talking to.'}</Muted>
         </Card>
 
+        <Card style={styles.card}>
+          <Label>Conversation</Label>
+          <View style={styles.chips}>
+            <Chip title="Hands-free" selected={state.handsFree} onPress={() => set({ handsFree: true })} />
+            <Chip title="Tap to talk" selected={!state.handsFree} onPress={() => set({ handsFree: false })} />
+          </View>
+          <Muted>
+            {state.handsFree
+              ? 'Just talk: the microphone opens after each reply and hears when you stop.'
+              : 'Tap the microphone to speak, and again when you finish.'}
+          </Muted>
+        </Card>
+
+        <Card style={styles.card}>
+          <Label>Immersion</Label>
+          <View style={styles.chips}>
+            <Chip title="Off" selected={!state.immersion} onPress={() => set({ immersion: false })} />
+            <Chip title="On" selected={state.immersion} onPress={() => set({ immersion: true })} />
+          </View>
+          <Muted>
+            {state.immersion
+              ? `No English while you talk. Corrections come in simple ${practice?.language.name ?? 'words'}, and tapping a line says it more simply instead of translating it.`
+              : 'Tap a line to see what it means in English, and get corrections in English.'}
+          </Muted>
+        </Card>
+
         {Platform.OS !== 'web' && (
           <Card style={styles.card}>
             <Label>Daily reminder</Label>

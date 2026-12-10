@@ -1,6 +1,9 @@
 /** Shapes shared with the API (see api/src/index.ts). */
 
+/** `translation` is the meaning shown on request: English, or in immersion mode a simpler rephrasing in the language itself. */
 export type Phrase = { text: string; translation: string; romanization?: string };
+/** Something a reply mentions, shown as a photo when one was found and as its emoji otherwise. */
+export type Picture = { word: string; emoji: string; photo?: { url: string; page: string; credit: string } };
 
 export type Scenario = {
   id: string;
@@ -41,7 +44,7 @@ export type SceneRef = {
 };
 
 export type SceneStart = { name: string; gender: 'female' | 'male'; setting?: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
-export type TurnResult = { reply: Phrase; correction: string | null; goals_done: number[]; hints: Phrase[]; done: boolean };
+export type TurnResult = { reply: Phrase; correction: string | null; goals_done: number[]; hints: Phrase[]; pictures: Picture[]; done: boolean };
 export type Review = {
   summary: string;
   went_well: string[];

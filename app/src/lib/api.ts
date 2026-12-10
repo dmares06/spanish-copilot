@@ -88,8 +88,8 @@ export const api = {
 
   start: (scene: SceneRef) => post<SceneStart>('/v1/scenes/start', scene),
 
-  turn: (scene: SceneRef, history: Turn[], text: string, goalsDone: number[]) =>
-    post<TurnResult>('/v1/scenes/turn', { ...scene, history, text, goals_done: goalsDone }),
+  turn: (scene: SceneRef, history: Turn[], text: string, goalsDone: number[], immersion: boolean) =>
+    post<TurnResult>('/v1/scenes/turn', { ...scene, history, text, goals_done: goalsDone, immersion }),
 
   hints: (scene: SceneRef, history: Turn[]) =>
     post<{ hints: Phrase[] }>('/v1/scenes/hints', { ...scene, history }).then((r) => r.hints),
