@@ -10,7 +10,7 @@ Built with inspiration from:
 
 You speak Spanish → the AI tutor responds in Spanish → you learn by doing.
 
-- **🎤 Voice-first**: Push-to-talk, real-time speech recognition (Web Speech API)
+- **🎤 Voice-first**: Hands-free conversation — tap once and talk back and forth, no button per turn (Web Speech API)
 - **🧠 Tim Ferriss technique**: 1000 most common words, sentence mining, correction by echo, speak from day one
 - **📚 15 curated topics**: From "Presentaciones" to "Planes para el Futuro"
 - **🔊 Spanish voice**: Browser TTS (no GPU needed) or optional VibeVoice TTS for better quality
@@ -40,8 +40,9 @@ The script will:
 
 | Action | Do This |
 |--------|---------|
-| **Speak** | Click 🎤 "Hablar" button or press **Spacebar** |
-| **Stop speaking** | Click again or press **Spacebar** |
+| **Start a conversation** | Click 🎤 "Hablar" or press **Spacebar** once, then just talk — the mic pauses while the tutor speaks and listens again by itself |
+| **End the conversation** | Click again or press **Spacebar** |
+| **Give yourself more time** | ⚙️ → "Pausa para responder" sets how long the tutor waits after you stop talking |
 | **Replay audio** | Click 🔊 or press **L** |
 | **Type instead** | Click ⌨️ or press **T** |
 | **Change topic** | Click a topic chip or 📚 to browse all |

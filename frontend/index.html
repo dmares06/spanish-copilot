@@ -1025,7 +1025,7 @@
 
   <div class="recording-indicator" id="recordingIndicator">
     <span class="recording-dot"></span>
-    Grabando... di algo en español
+    <span id="recordingText">Te escucho… habla cuando quieras</span>
   </div>
 
   <!-- Controls -->
@@ -1088,6 +1088,17 @@
     </div>
     <div class="setting-item">
       <div>
+        <div class="setting-label">⏱️ Pausa para responder</div>
+        <div class="setting-desc">Silencio que espera el tutor antes de contestar</div>
+      </div>
+      <select id="pauseSelect">
+        <option value="1000">Corta (1 s)</option>
+        <option value="1500" selected>Normal (1,5 s)</option>
+        <option value="2500">Larga (2,5 s)</option>
+      </select>
+    </div>
+    <div class="setting-item">
+      <div>
         <div class="setting-label">🤖 Modelo LLM</div>
         <div class="setting-desc">Modelo de IA para el tutor</div>
       </div>
@@ -1112,8 +1123,9 @@ const state = {
   conversationCount: 0,
   topic: null,
   currentTopic: 'presentaciones',
-  isRecording: false,
-  isProcessing: false,
+  isRecording: false,   // conversation is on: the mic listens whenever the tutor is quiet
+  isProcessing: false,  // waiting for the tutor's reply
+  isSpeaking: false,    // the tutor's voice is playing
   lastReply: '',
   interimText: '',
   recognitionSupported: false,
@@ -1148,6 +1160,8 @@ const settingsOverlay = $('settingsOverlay');
 const settingsClose = $('settingsClose');
 const langSelect = $('langSelect');
 const rateSelect = $('rateSelect');
+const pauseSelect = $('pauseSelect');
+const recordingText = $('recordingText');
 const modelSelect = $('modelSelect');
 const resetBtn = $('resetBtn');
 const spanishOnlyToggle = $('spanishOnlyToggle');
@@ -1182,15 +1196,23 @@ const luDismiss = $('luDismiss');
 const CIRCUMFERENCE = 125.6;
 
 // ── Speech Recognition ────────────────────────────────────────────────────────
+// Hands-free conversation: one tap turns it on. The mic listens while the tutor is
+// quiet, sends what was said after a short silence, pauses while the tutor thinks
+// and speaks (so it never hears the tutor's own voice), then listens again.
 let recognition = null;
-let recognizerRunning = false;
+let recognizerRunning = false; // true from start() until the browser reports onend
+let pendingText = '';          // finished phrases waiting for the silence gap
+let silenceTimer = null;
+
+function shouldListen() {
+  return state.recognitionSupported && state.isRecording && !state.isProcessing && !state.isSpeaking;
+}
 
 function initRecognition() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     state.recognitionSupported = false;
-    talkBtn.disabled = true;
-    talkLabel.textContent = 'No disponible';
+    updateListening();
     return;
   }
 
@@ -1201,80 +1223,116 @@ function initRecognition() {
   recognition.lang = langSelect.value;
 
   recognition.onresult = (event) => {
+    if (!shouldListen()) return;
     let interim = '';
-    let final = '';
 
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const result = event.results[i];
       if (result.isFinal) {
-        final += result[0].transcript + ' ';
-        state.interimText = '';
+        pendingText += result[0].transcript + ' ';
       } else {
         interim += result[0].transcript;
       }
     }
 
-    if (interim) {
-      state.interimText = interim;
-      interimBar.textContent = '🔊 ' + interim;
-      interimBar.classList.add('visible');
-    } else if (!final) {
-      interimBar.classList.remove('visible');
-    }
+    const heard = (pendingText + interim).trim();
+    interimBar.textContent = '🔊 ' + heard;
+    interimBar.classList.toggle('visible', !!heard);
 
-    if (final.trim()) {
-      const text = final.trim();
-      state.transcript = text;
-      addMessage(text, 'user');
-      interimBar.classList.remove('visible');
-      sendToTutor(text);
-    }
+    // Learners pause mid-sentence: only send once they have been quiet for a moment
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(flushSpeech, parseInt(pauseSelect.value, 10));
   };
 
   recognition.onerror = (event) => {
+    // 'no-speech' and 'aborted' are routine; onend restarts the mic if still wanted
+    if (event.error === 'no-speech' || event.error === 'aborted') return;
     console.error('Recognition error:', event.error);
-    if (event.error === 'no-speech') {
-      stopRecognition();
-      setTimeout(() => startRecognition(), 100);
-      return;
-    }
-    stopRecognition();
-    talkBtn.classList.remove('recording');
-    recordingIndicator.classList.remove('visible');
-    talkLabel.textContent = 'Hablar';
     state.isRecording = false;
+    updateListening();
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') {
+      addMessage('⚠️ No puedo usar el micrófono. Revisa el permiso del navegador.', 'assistant');
+    }
   };
 
   recognition.onend = () => {
     recognizerRunning = false;
-    if (state.isRecording) {
-      startRecognition();
-    }
+    if (shouldListen()) startRecognition();
   };
 }
 
+// Send what the learner said (after the silence gap, or when they stop the conversation)
+function flushSpeech() {
+  clearTimeout(silenceTimer);
+  const text = pendingText.trim();
+  pendingText = '';
+  interimBar.classList.remove('visible');
+  if (!text) return;
+  state.transcript = text;
+  addMessage(text, 'user');
+  sendToTutor(text);
+}
+
 function startRecognition() {
-  if (!recognition || recognizerRunning) return;
+  if (!recognition || recognizerRunning) return; // if still winding down, onend restarts it
   try {
     recognition.lang = langSelect.value;
     recognition.start();
     recognizerRunning = true;
   } catch (e) {
     console.error('Failed to start recognition:', e);
-    recognizerRunning = false;
   }
 }
 
 function stopRecognition() {
   if (recognition && recognizerRunning) {
-    try { recognition.stop(); } catch (e) {}
-    recognizerRunning = false;
+    try { recognition.abort(); } catch (e) {}
+  }
+}
+
+// Single place that turns the mic on or off and keeps the button and status in step
+function updateListening() {
+  if (!state.recognitionSupported) {
+    talkBtn.disabled = true;
+    talkLabel.textContent = 'No disponible';
+    return;
+  }
+
+  const on = state.isRecording;
+  talkBtn.classList.toggle('recording', on);
+  talkBtn.title = on ? 'Terminar la conversación' : 'Empezar a conversar';
+  recordingIndicator.classList.toggle('visible', on);
+
+  if (state.isProcessing) {
+    talkLabel.textContent = 'Pensando...';
+    recordingText.textContent = 'El tutor piensa…';
+  } else if (on && state.isSpeaking) {
+    talkLabel.textContent = 'Tutor hablando...';
+    recordingText.textContent = 'El tutor habla… después te escucho';
+  } else if (on) {
+    talkLabel.textContent = 'Escuchando...';
+    recordingText.textContent = 'Te escucho… habla cuando quieras';
+  } else {
+    talkLabel.textContent = 'Hablar';
+  }
+
+  if (shouldListen()) {
+    startRecognition();
+  } else {
+    clearTimeout(silenceTimer);
+    stopRecognition();
   }
 }
 
 // ── Speech Synthesis ──────────────────────────────────────────────────────────
+let speechId = 0;
+let speechWatch = null;
+
 function speak(text, callback) {
+  const id = ++speechId; // a newer speak() makes older callbacks no-ops
   window.speechSynthesis.cancel();
+  clearInterval(speechWatch);
+
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'es-ES';
 
@@ -1286,16 +1344,32 @@ function speak(text, callback) {
   const spanishVoice = voices.find(v => v.lang.startsWith('es'));
   if (spanishVoice) utterance.voice = spanishVoice;
 
-  utterance.onend = () => {
+  const finish = () => {
+    if (id !== speechId) return;
+    const endId = ++speechId; // onend and the watchdog may both call this
+    clearInterval(speechWatch);
     listenBtn.classList.remove('playing');
     if (callback) callback();
+    // Brief gap so the mic doesn't catch the tail of the tutor's voice
+    setTimeout(() => {
+      if (endId !== speechId) return; // something else started speaking meanwhile
+      state.isSpeaking = false;
+      updateListening();
+    }, 250);
   };
-  utterance.onerror = () => {
-    listenBtn.classList.remove('playing');
-    if (callback) callback();
-  };
+  utterance.onend = finish;
+  utterance.onerror = finish;
 
+  // Some browsers never fire onend; fall back to watching the speaking flag
+  const startedAt = Date.now();
+  speechWatch = setInterval(() => {
+    const synth = window.speechSynthesis;
+    if (!synth.speaking && !synth.pending && Date.now() - startedAt > 1000) finish();
+  }, 300);
+
+  state.isSpeaking = true;
   listenBtn.classList.add('playing');
+  updateListening();
   window.speechSynthesis.speak(utterance);
 }
 
@@ -1379,9 +1453,9 @@ luDismiss.addEventListener('click', () => {
 
 // ── Chat ───────────────────────────────────────────────────────────────────────
 async function sendToTutor(text) {
+  if (state.isProcessing) return;
   state.isProcessing = true;
-  talkBtn.disabled = true;
-  talkLabel.textContent = 'Pensando...';
+  updateListening();
 
   try {
     const res = await fetch('/api/chat', {
@@ -1438,8 +1512,7 @@ async function sendToTutor(text) {
     addMessage('⚠️ Error de conexión. ¿Está el servidor corriendo?', 'assistant');
   } finally {
     state.isProcessing = false;
-    talkBtn.disabled = !state.recognitionSupported;
-    talkLabel.textContent = 'Hablar';
+    updateListening();
   }
 }
 
@@ -1819,23 +1892,12 @@ function showTextInput() {
 }
 
 // ── Event listeners ────────────────────────────────────────────────────────────
-talkBtn.addEventListener('click', async () => {
-  if (state.isProcessing) return;
-  if (!state.isRecording) {
-    state.isRecording = true;
-    talkBtn.classList.add('recording');
-    recordingIndicator.classList.add('visible');
-    talkLabel.textContent = 'Escuchando...';
-    $('interimBar').classList.remove('visible');
-    startRecognition();
-  } else {
-    state.isRecording = false;
-    talkBtn.classList.remove('recording');
-    recordingIndicator.classList.remove('visible');
-    talkLabel.textContent = 'Hablar';
-    stopRecognition();
-    interimBar.classList.remove('visible');
-  }
+// One tap starts the conversation, another ends it
+talkBtn.addEventListener('click', () => {
+  if (!state.recognitionSupported) return;
+  state.isRecording = !state.isRecording;
+  if (!state.isRecording) flushSpeech(); // don't lose what was just said
+  updateListening();
 });
 
 listenBtn.addEventListener('click', replayLastResponse);
@@ -1874,11 +1936,11 @@ settingsOverlay.addEventListener('click', (e) => {
 });
 
 langSelect.addEventListener('change', () => {
-  if (state.isRecording) {
-    stopRecognition();
-    setTimeout(() => startRecognition(), 200);
-  }
+  stopRecognition(); // onend restarts it in the new language if the conversation is on
 });
+
+pauseSelect.value = localStorage.getItem('pauseMs') || '1500';
+pauseSelect.addEventListener('change', () => localStorage.setItem('pauseMs', pauseSelect.value));
 
 // Close panels on outside click
 document.addEventListener('click', (e) => {
