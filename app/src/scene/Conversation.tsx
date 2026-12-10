@@ -67,8 +67,8 @@ export function Conversation({ session, language, country, level }: Props) {
     if (text !== null) heard(text);
   };
 
-  const replay = (text: string) => {
-    stopListening();
+  const replay = async (text: string) => {
+    await stopListening();
     speak(text);
   };
 

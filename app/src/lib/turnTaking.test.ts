@@ -58,3 +58,8 @@ test('beginners get a longer pause than advanced learners', () => {
   assert.ok(pauseFor(0.8) > pauseFor(1));
   assert.equal(pauseFor(1), 1500);
 });
+
+test('a reading that is not a number is ignored', () => {
+  const verdicts = listen([NaN, STEP], [-55, 300], [-18, 1200], [-55, PAUSE]);
+  assert.equal(verdicts.indexOf('finished'), verdicts.length - 1);
+});

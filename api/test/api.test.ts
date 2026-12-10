@@ -259,6 +259,8 @@ describe('pictures', () => {
     }
     expect(photoCalls).toHaveLength(0);
     expect((await turn([{ word: 'el café', search: 'https://evil.example/x', emoji: 'not an emoji' }], await session())).pictures).toEqual([]);
+    expect((await turn([{ word: 'el café', search: 'a very long list of words', emoji: '☕' }], await session())).pictures).toEqual([{ word: 'el café', emoji: '☕' }]);
+    expect(photoCalls).toHaveLength(0);
   });
 
   it('only passes on photos hosted by the provider', async () => {

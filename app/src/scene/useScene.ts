@@ -151,8 +151,10 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
         const result = await api.turn(ref, history, mine.text, goalsDone, immersion);
         if (!alive.current) return true;
         // Each thing is pictured once per conversation, the first time it comes up.
-        const pictures = result.pictures.filter((p) => !pictured.current.has(p.word.toLowerCase()));
-        pictures.forEach((p) => pictured.current.add(p.word.toLowerCase()));
+        const pictures = (result.pictures ?? []).filter((p) => {
+          const word = p.word.toLowerCase();
+          return !pictured.current.has(word) && pictured.current.add(word);
+        });
         setMessages((m) => [
           ...m.map((x) => (x.id === mine.id && result.correction ? { ...x, correction: result.correction } : x)),
           { ...result.reply, pictures, id: nextId.current++, role: 'assistant' },

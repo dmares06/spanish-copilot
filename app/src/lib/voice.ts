@@ -124,6 +124,8 @@ export function useVoiceInput(
   const [state, setState] = useState<VoiceState>('idle');
   const timers = useRef<{ limit?: ReturnType<typeof setTimeout>; meter?: ReturnType<typeof setInterval> }>({});
   const busy = useRef(false);
+  const finishing = useRef(false); // a tap and the pause detector can both try to finish the same recording
+  const attempt = useRef(0); // which start() is current: cancelling or leaving the screen abandons one still starting up
   // The timers outlive a render, so they reach the newest callbacks through this ref.
   const latest = useRef(on);
   useEffect(() => {
@@ -138,6 +140,7 @@ export function useVoiceInput(
 
   /** Stops recording and gives the loudspeaker back. Returns false if nothing was being recorded. */
   const stopRecording = useCallback(async (): Promise<boolean> => {
+    attempt.current++;
     stopTimers();
     if (!recorder.isRecording) return false;
     await recorder.stop();
@@ -146,7 +149,8 @@ export function useVoiceInput(
   }, [recorder, stopTimers]);
 
   const finish = useCallback(async (): Promise<string | null> => {
-    if (!recorder.isRecording) return stopTimers(), null;
+    if (!recorder.isRecording || finishing.current) return null;
+    finishing.current = true;
     setState('transcribing');
     try {
       await stopRecording();
@@ -155,9 +159,10 @@ export function useVoiceInput(
       latest.current.error(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
       return '';
     } finally {
+      finishing.current = false;
       setState('idle');
     }
-  }, [recorder, language, stopRecording, stopTimers]);
+  }, [recorder, language, stopRecording]);
 
   const cancel = useCallback(async () => {
     try {
@@ -170,12 +175,14 @@ export function useVoiceInput(
   const start = useCallback(async () => {
     if (busy.current || recorder.isRecording) return;
     busy.current = true;
+    const mine = ++attempt.current;
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) return latest.current.error('Allow microphone access in Settings to practice out loud, or type instead.');
       stopSpeaking();
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
+      if (mine !== attempt.current) return void (await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }));
       recorder.record();
       setState('recording');
       const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text));
@@ -184,10 +191,12 @@ export function useVoiceInput(
 
       let ear = newEar();
       let last = Date.now();
+      let first = true;
       timers.current.meter = setInterval(() => {
         const level = recorder.getStatus().metering;
         if (level === undefined) return; // no level meter here: the learner taps to finish
         const now = Date.now();
+        if (first) return void ((first = false), (last = now)); // Android's first reading is always silence, whatever the room
         const heard = hear(ear, level, now - last, pauseMs);
         ear = heard.ear;
         last = now;
@@ -201,7 +210,13 @@ export function useVoiceInput(
     }
   }, [recorder, pauseMs, finish, cancel]);
 
-  useEffect(() => stopTimers, [stopTimers]);
+  // Leaving the screen closes the microphone.
+  useEffect(
+    () => () => {
+      stopRecording().catch(() => {});
+    },
+    [stopRecording],
+  );
 
   return { state, start, finish, cancel };
 }

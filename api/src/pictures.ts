@@ -10,9 +10,9 @@ export type Photo = { url: string; page: string; credit: string };
 export type Picture = { word: string; emoji: string; photo?: Photo };
 
 const MAX_PICTURES = 2;
-const SEARCH = /^[a-z][a-z' -]{1,39}$/; // plain English words only: this is sent to the photo provider
+const SEARCH = /^(?=.{2,40}$)[a-z][a-z'-]*( [a-z][a-z'-]*){0,2}$/; // one to three plain English words: this is sent to the photo provider
 const EMOJI = /^\p{Extended_Pictographic}/u;
-const LOOKUP_MS = 2500; // a reply never waits longer than this for its photos
+const LOOKUP_MS = 1500; // a reply never waits longer than this for its photos
 const PHOTO_HOST = 'https://images.pexels.com/';
 const PAGE_HOST = 'https://www.pexels.com/';
 
