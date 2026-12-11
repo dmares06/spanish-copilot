@@ -10,15 +10,15 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://copiloto-api.YOUR-SUBDOMAIN.workers.dev",
-        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_YOUR_REVENUECAT_PUBLIC_KEY"
+        "EXPO_PUBLIC_API_URL": "https://copiloto-api.dylanmares06.workers.dev",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": ""
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://copiloto-api.YOUR-SUBDOMAIN.workers.dev",
-        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_YOUR_REVENUECAT_PUBLIC_KEY"
+        "EXPO_PUBLIC_API_URL": "https://copiloto-api.dylanmares06.workers.dev",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": ""
       }
     }
   },

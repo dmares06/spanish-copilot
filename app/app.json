@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Copiloto",
-    "slug": "copiloto",
-    "scheme": "copiloto",
+    "name": "LocalSpeak",
+    "slug": "localspeak",
+    "scheme": "localspeak",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.example.copiloto",
+      "bundleIdentifier": "app.localspeak",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -25,7 +25,7 @@
       }
     },
     "android": {
-      "package": "com.example.copiloto",
+      "package": "app.localspeak",
       "adaptiveIcon": {
         "backgroundColor": "#F5502B",
         "foregroundImage": "./assets/android-icon-foreground.png",

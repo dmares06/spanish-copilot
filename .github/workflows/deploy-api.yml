@@ -39,7 +39,9 @@ jobs:
           id=$(find_id)
           if [ -z "$id" ]; then npx wrangler d1 create copiloto; id=$(find_id); fi
           test -n "$id"
-          sed -i "s/\"database_name\": \"copiloto\"/\"database_name\": \"copiloto\", \"database_id\": \"$id\"/" wrangler.jsonc
+          if ! grep -q '"database_id"' wrangler.jsonc; then
+            sed -i "s/\"database_name\": \"copiloto\"/\"database_name\": \"copiloto\", \"database_id\": \"$id\"/" wrangler.jsonc
+          fi
 
       - name: Update the database
         run: npx wrangler d1 migrations apply copiloto --remote

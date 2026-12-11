@@ -9,7 +9,7 @@
   "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
 
   // Usage counters and the cache of scene openings.
-  "d1_databases": [{ "binding": "DB", "database_name": "copiloto", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "copiloto", "database_id": "57b3cd8e-dd28-4e1b-aff0-a7f8bfb286a3", "migrations_dir": "migrations" }],
 
   // Short-term limits. RATE is per user; SIGNUPS is per network address, for creating sessions.
   "ratelimits": [
@@ -27,9 +27,9 @@
   //   REVENUECAT_API_KEY   needed when PAYMENTS is "on"
   "vars": {
     // Who runs the app. Shown on the privacy, terms and support pages.
-    "APP_NAME": "Copiloto",
+    "APP_NAME": "LocalSpeak",
     "LEGAL_ENTITY": "",                 // your name or company
-    "SUPPORT_EMAIL": "",
+    "SUPPORT_EMAIL": "support@localspeak.app",
     "GOVERNING_LAW": "",                // e.g. "the State of California, USA"
     "LEGAL_DATE": "December 10, 2026",   // when the privacy policy and terms last changed
 
