@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { hydratePlaces, type PlaceTrip, type SavedPlace } from './places';
 import { bumpStreak, dayKey, gradeCard, newCard, XP, type Card, type Streak } from './progress';
 import type { Phrase } from './types';
 
@@ -12,8 +13,8 @@ const STORAGE_KEY = 'copiloto.state.v1';
 const MAX_PHRASES = 500;
 
 export type SavedPhrase = Phrase & { language: string; card: Card };
-export type SceneRecord = { stars: number; plays: number };
-export type TripPlan = { destination: string; date: string; language: string; country: string };
+export type SceneRecord = { stars: number; plays: number; independent?: boolean };
+export type TripPlan = PlaceTrip;
 
 export type AppState = {
   onboarded: boolean;
@@ -30,6 +31,7 @@ export type AppState = {
   handsFree: boolean; // the microphone opens by itself after each reply and hears when the learner stops
   immersion: boolean; // no English during a conversation
   trip: TripPlan | null;
+  places: SavedPlace[]; // language + country setups the learner can switch between
 };
 
 const INITIAL: AppState = {
@@ -47,6 +49,7 @@ const INITIAL: AppState = {
   handsFree: true,
   immersion: false,
   trip: null,
+  places: [],
 };
 
 type Store = {
@@ -54,7 +57,7 @@ type Store = {
   ready: boolean;
   set: (patch: Partial<AppState>) => void;
   earn: (xp: number) => void; // XP for practice outside a scene; counts toward the streak
-  finishScene: (o: { scenarioId: string; stars: number; xp: number; isDaily: boolean }) => void;
+  finishScene: (o: { scenarioId: string; independent: boolean; stars: number; xp: number; isDaily: boolean }) => void;
   savePhrase: (phrase: Phrase) => void;
   removePhrase: (text: string) => void;
   gradePhrase: (text: string, knewIt: boolean) => void;
@@ -72,7 +75,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Load what was saved on this device, and save every change back.
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => raw && setState({ ...INITIAL, ...JSON.parse(raw) }))
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Partial<AppState>;
+        const merged = { ...INITIAL, ...parsed };
+        setState({ ...merged, places: hydratePlaces(merged) });
+      })
       .catch(() => {}) // unreadable data: start fresh
       .finally(() => setReady(true));
   }, []);
@@ -88,16 +96,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       set: (patch) => setState((s) => ({ ...s, ...patch })),
       earn: (xp) => setState((s) => ({ ...s, xp: s.xp + xp, streak: bumpStreak(s.streak) })),
 
-      finishScene: ({ scenarioId, stars, xp, isDaily }) =>
+      finishScene: ({ scenarioId, independent, stars, xp, isDaily }) =>
         setState((s) => {
           const key = sceneKey(s.language, scenarioId);
           const before = s.scenes[key] ?? { stars: 0, plays: 0 };
+          const scenes = { ...s.scenes, [key]: { stars: Math.max(before.stars, stars), plays: before.plays + 1 } };
+          if (s.trip?.planId && s.trip.ids?.includes(scenarioId)) {
+            const tripKey = sceneKey(s.trip.planId, scenarioId);
+            const previous = s.scenes[tripKey];
+            scenes[tripKey] = {
+              stars: Math.max(stars, previous?.stars ?? 0),
+              plays: (previous?.plays ?? 0) + 1,
+              independent: independent || !!previous?.independent,
+            };
+          }
           return {
             ...s,
             xp: s.xp + xp,
             streak: bumpStreak(s.streak),
             dailyDone: isDaily ? dayKey() : s.dailyDone,
-            scenes: { ...s.scenes, [key]: { stars: Math.max(before.stars, stars), plays: before.plays + 1 } },
+            scenes,
           };
         }),
 

@@ -1,5 +1,5 @@
 /** Speaking (a natural voice from the server, or the device's built-in one) and listening (record, then transcribe). */
-import { createAudioPlayer, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type AudioPlayer, type AudioRecorder } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,10 +11,39 @@ import type { Voice } from './types';
 
 const MAX_RECORDING_MS = 30_000;
 const LEVEL_CHECK_MS = 100; // how often hands-free listening reads the microphone level
+const MIC_SETTLE_MS = 250; // let the session switch from playback to the microphone before any audio is written
+const MIN_AUDIO_BYTES = 800; // smaller than this is a header with no speech in it
 
-// Speech doesn't need music quality: mono 16 kHz keeps uploads small and fast.
-// The level meter is what lets hands-free listening hear the learner stop.
-const RECORDING = { ...RecordingPresets.HIGH_QUALITY, sampleRate: 16_000, numberOfChannels: 1, bitRate: 32_000, isMeteringEnabled: true };
+// Keep the preset rate. A 16 kHz override makes iOS and Android write a file the recognizer
+// treats as silence, while the level meter still hears the voice — so every turn ends as "didn't catch that".
+const RECORDING = {
+  ...RecordingPresets.HIGH_QUALITY,
+  isMeteringEnabled: true,
+  android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' as const },
+};
+
+/** Records from the phone itself. A connected headset would otherwise take the mic while the learner speaks into the phone. */
+function selectPhoneMicrophone(recorder: AudioRecorder) {
+  try {
+    const phone = recorder.getAvailableInputs().find((input) => /built-?in/i.test(input.type));
+    if (phone) recorder.setInput(phone.uid);
+  } catch {
+    // The system route is fine when the phone's own mic can't be selected.
+  }
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** True when the file is large enough to contain speech, not just a container header. */
+async function recordingHasAudio(uri: string): Promise<boolean> {
+  try {
+    if (Platform.OS === 'web') return (await (await fetch(uri)).blob()).size > MIN_AUDIO_BYTES;
+    const file = new File(uri);
+    return file.exists && (file.size ?? 0) > MIN_AUDIO_BYTES;
+  } catch {
+    return true;
+  }
+}
 
 let line = 0; // the latest thing asked to be said; anything older must stay silent
 let playing: { player: AudioPlayer; discard: () => void } | null = null;
@@ -201,10 +230,14 @@ export function useVoiceInput(
           }
         }
       }
-      return rawUri ? await api.transcribe(rawUri, language) : '';
+      if (!rawUri || !(await recordingHasAudio(rawUri))) {
+        latest.current.error("The microphone didn't pick anything up. Try again.");
+        return null;
+      }
+      return await api.transcribe(rawUri, language);
     } catch (e) {
       latest.current.error(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
-      return '';
+      return null;
     } finally {
       finishing.current = false;
       setState('idle');
@@ -227,10 +260,16 @@ export function useVoiceInput(
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) return latest.current.error('Allow microphone access in Settings to practice out loud, or type instead.');
       stopSpeaking();
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      // Exclusive focus, through the speaker. Mixing with the line that just played leaves the
+      // session on a playback route, and the recording is silence.
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: 'doNotMix', shouldRouteThroughEarpiece: false });
       await recorder.prepareToRecordAsync();
       if (mine !== attempt.current) return void (await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }));
+      selectPhoneMicrophone(recorder);
+      await wait(MIC_SETTLE_MS);
+      if (mine !== attempt.current) return void (await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }));
       recorder.record();
+      if (!recorder.isRecording) return latest.current.error("Couldn't start the microphone. Try again, or type instead.");
       setState('recording');
       const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text, lastUri.current ?? undefined));
       timers.current.limit = setTimeout(autoFinish, MAX_RECORDING_MS);

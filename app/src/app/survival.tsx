@@ -1,15 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useAccount } from '@/lib/account';
 import { api } from '@/lib/api';
-import { useCatalog } from '@/lib/catalog';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import type { SurvivalPhrase } from '@/lib/types';
-import { chooseVoice, say, sayNaturally, stopSpeaking } from '@/lib/voice';
+import { say, stopSpeaking } from '@/lib/voice';
 import { Body, Button, Card, Chip, H2, IconButton, Label, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -18,8 +16,11 @@ const cacheKey = (language: string, country: string) => `localspeak.survival.v1:
 /** Offline pocket survival card: 20 essential local phrases with device audio and giant "Show to a local" mode. */
 export default function Survival() {
   const practice = usePractice();
-  const { catalog } = useCatalog();
-  const { account, setVoiceLeft } = useAccount();
+  if (!practice) return null;
+  return <PocketCard key={cacheKey(practice.language.code, practice.country.id)} practice={practice} />;
+}
+
+function PocketCard({ practice }: { practice: NonNullable<ReturnType<typeof usePractice>> }) {
   const { state, savePhrase, removePhrase } = useStore();
   const [items, setItems] = useState<SurvivalPhrase[] | null>(null);
   const [offlineReady, setOfflineReady] = useState(false);
@@ -27,85 +28,60 @@ export default function Survival() {
   const [category, setCategory] = useState<string | null>(null);
   const [showing, setShowing] = useState<SurvivalPhrase | null>(null);
 
-  const load = useCallback(async () => {
-    if (!practice) return;
+  const [retry, setRetry] = useState(0);
+  const load = () => {
     setError(null);
     setItems(null);
     setOfflineReady(false);
-    const key = cacheKey(practice.language.code, practice.country.id);
-    const cached = await AsyncStorage.getItem(key).catch(() => null);
-    if (cached) {
-      try {
-        const parsed = JSON.parse(cached) as SurvivalPhrase[];
-        if (Array.isArray(parsed) && parsed.length) {
-          setItems(parsed);
-          setOfflineReady(true);
-          return;
-        }
-      } catch {
-        // ignore corrupt cache
-      }
-    }
-    try {
-      const fresh = await api.survival(practice.language.code, practice.country.id);
-      setItems(fresh);
-      setOfflineReady(true);
-      await AsyncStorage.setItem(key, JSON.stringify(fresh)).catch(() => {});
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }, [practice]);
+    setCategory(null);
+    setShowing(null);
+    setRetry((n) => n + 1);
+  };
 
+  const languageCode = practice.language.code;
+  const countryId = practice.country.id;
   useEffect(() => {
     let active = true;
-    if (!practice) return;
-    const key = cacheKey(practice.language.code, practice.country.id);
-    AsyncStorage.getItem(key)
-      .catch(() => null)
-      .then(async (cached) => {
-        if (!active) return;
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached) as SurvivalPhrase[];
-            if (Array.isArray(parsed) && parsed.length) {
-              setItems(parsed);
-              setOfflineReady(true);
-              return;
-            }
-          } catch {
-            // ignore corrupt cache
-          }
-        }
+    const key = cacheKey(languageCode, countryId);
+    async function prepare(language: string, country: string) {
+      const cached = await AsyncStorage.getItem(key).catch(() => null);
+      if (!active) return;
+      if (cached) {
         try {
-          const fresh = await api.survival(practice.language.code, practice.country.id);
-          if (!active) return;
-          setItems(fresh);
-          setOfflineReady(true);
-          await AsyncStorage.setItem(key, JSON.stringify(fresh)).catch(() => {});
-        } catch (e) {
-          if (active) setError((e as Error).message);
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length && parsed.every((p) => p?.text && p.translation && p.category)) {
+            setItems(parsed);
+            setOfflineReady(true);
+            return;
+          }
+        } catch {
+          // Replace an unreadable cache with a fresh copy.
         }
-      });
+      }
+      try {
+        const fresh = await api.survival(language, country);
+        if (!active) return;
+        setItems(fresh);
+        await AsyncStorage.setItem(key, JSON.stringify(fresh));
+        if (active) setOfflineReady(true);
+      } catch (e) {
+        if (active) setError((e as Error).message);
+      }
+    }
+    void prepare(languageCode, countryId);
     return () => {
       active = false;
       stopSpeaking();
     };
-  }, [practice]);
+  }, [languageCode, countryId, retry]);
 
   const categories = useMemo(() => [...new Set((items ?? []).map((p) => p.category))], [items]);
   const visible = useMemo(() => (items ?? []).filter((p) => !category || p.category === category), [items, category]);
 
-  if (!practice) return null;
-
   const isSaved = (text: string) => state.phrases.some((p) => p.language === state.language && p.text === text);
 
-  const speakPhrase = (text: string) => {
-    const voice = practice.language.natural_voice ? chooseVoice(state.voice, undefined, catalog?.voices ?? []) : null;
-    if (!voice || account?.voice_left === 0) return say(text, practice.country.locale, practice.level.speech_rate);
-    sayNaturally(text, voice, practice.language.code, practice.country.locale, practice.level.speech_rate).then(
-      (left) => left !== null && setVoiceLeft(left),
-    );
-  };
+  // Pocket phrases should play without a network request or a paid voice credit.
+  const speakPhrase = (text: string) => say(text, practice.country.locale, practice.level.speech_rate);
 
   return (
     <Screen>
@@ -114,7 +90,7 @@ export default function Survival() {
         <View style={{ flex: 1 }}>
           <H2 numberOfLines={1}>Pocket Survival Card</H2>
           <Muted numberOfLines={1}>
-            {practice.country.flag} {practice.country.name} · {offlineReady ? 'Saved offline ✓' : 'Loading…'}
+            {practice.country.flag} {practice.country.name} · {offlineReady ? 'Saved offline ✓' : error ? 'Not saved' : 'Loading…'}
           </Muted>
         </View>
       </View>
@@ -130,8 +106,9 @@ export default function Survival() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
+          {error && <Notice text="Couldn’t save offline. You can still use these phrases for now." onRetry={load} />}
           <Card style={styles.banner}>
-            <Body style={styles.bold}>Works offline & in airplane mode</Body>
+            <Body style={styles.bold}>{offlineReady ? 'Available in airplane mode' : 'Pocket phrases'}</Body>
             <Muted>Tap 🔊 to play with your phone&apos;s voice, or Show to hold up giant text to a local.</Muted>
           </Card>
 

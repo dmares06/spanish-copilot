@@ -68,6 +68,22 @@ export function currentStreak(streak: Streak, today = dayKey()): number {
   return streak.last !== '' && dayNumber(today) - dayNumber(streak.last) <= 1 ? streak.count : 0;
 }
 
+/** The streak count plus a plain explanation of what to do next. */
+export function streakMessage(streak: Streak, today = dayKey()): { count: number; practicedToday: boolean; message: string } {
+  const count = currentStreak(streak, today);
+  const practicedToday = streak.last === today;
+  if (practicedToday) {
+    return {
+      count,
+      practicedToday,
+      message: count === 1 ? 'You practiced today. Come back tomorrow and this becomes a 2-day streak.' : `You practiced today. ${count} days in a row.`,
+    };
+  }
+  if (count > 0) return { count, practicedToday, message: `Practice today to keep this ${count}-day streak.` };
+  if (streak.last) return { count, practicedToday, message: 'A day was missed, so this streak is back at zero. Practice today to start again.' };
+  return { count, practicedToday, message: 'Practice a conversation or review a saved phrase. That starts your streak.' };
+}
+
 /** Picks the same scene for everyone on a given day. */
 export function dailyIndex(count: number, today = dayKey()): number {
   let hash = 0;

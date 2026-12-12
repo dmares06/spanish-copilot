@@ -1,177 +1,173 @@
+import { requireOptionalNativeModule } from 'expo';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { APP_NAME, openPrivacy, openTerms } from '@/lib/app';
+import { openPrivacy, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
+import { featured, suggestPlan, toggleScene } from '@/lib/itinerary';
+import { activeTrip, upsertPlace } from '@/lib/places';
 import { useStore } from '@/lib/store';
-import { dateInDays } from '@/lib/trip';
-import type { Language } from '@/lib/types';
-import { Body, Button, Card, H1, Links, Muted, Notice, Screen } from '@/ui/kit';
-import { color, space } from '@/ui/theme';
+import { dateInDays, daysUntil, TRIP_SCENE_IDS } from '@/lib/trip';
+import type { Country, Language } from '@/lib/types';
+import { Body, Button, Card, Chip, H1, H2, Label, Links, Muted, Notice, Screen } from '@/ui/kit';
+import { color, radius, space } from '@/ui/theme';
 
-const LEVEL_BLURB: Record<string, string> = {
-  beginner: 'I know a few words. Speak slowly and keep it simple.',
-  intermediate: 'I can get by. Talk to me normally, just not too fast.',
-  advanced: 'Talk to me like a local, slang and all.',
-};
+const reader = requireOptionalNativeModule<{ pick(): Promise<string | null> }>('LocalItinerary');
+type Destination = { language: Language; country: Country };
 
-/**
- * Pick a language, then where you're going, then your level. Also used to change them later.
- * The first time through, it ends by asking for agreement to how the app uses AI services.
- */
 export default function Onboarding() {
   const { catalog, error, reload } = useCatalog();
   const { state, set } = useStore();
-  const [language, setLanguage] = useState<Language | null>(null);
-  const [country, setCountry] = useState<string | null>(null);
-  const [level, setLevel] = useState<string | null>(null);
-  const [tripChoice, setTripChoice] = useState<number | 'none' | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [step, setStep] = useState(0);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [note, setNote] = useState('');
+  const [query, setQuery] = useState('');
+  const [suggested, setSuggested] = useState<Destination[]>([]);
+  const [detectedIds, setDetectedIds] = useState<string[]>([]);
+  const [place, setPlace] = useState<Destination>();
+  const [level, setLevel] = useState(state.level);
+  const [date, setDate] = useState(state.trip?.date ?? dateInDays(14));
+  const [ids, setIds] = useState<string[]>([...(state.trip?.ids ?? [])]);
+  if (!catalog) return <Screen style={styles.page}>{error ? <Notice text={error} onRetry={reload} /> : <ActivityIndicator />}</Screen>;
 
-  if (!catalog) {
-    return (
-      <Screen style={styles.center}>
-        {error ? <Notice text={error} onRetry={reload} /> : <ActivityIndicator color={color.brand} />}
-      </Screen>
-    );
-  }
-
-  const finish = (chosenLevel: string, chosenTrip: number | 'none' | null = tripChoice) => {
-    const selectedCountry = language!.countries.find((c) => c.id === country) ?? language!.countries[0];
-    const trip =
-      typeof chosenTrip === 'number'
-        ? { destination: selectedCountry.name, date: dateInDays(chosenTrip), language: language!.code, country: selectedCountry.id }
-        : state.trip;
-    set({ language: language!.code, country: country!, level: chosenLevel, onboarded: true, ...(typeof chosenTrip === 'number' ? { trip } : {}) });
-    router.replace('/');
+  const destinations = catalog.languages.flatMap(language => language.countries.map(country => ({ country, language })));
+  const matches = (s: string) => s.toLowerCase().includes(query.trim().toLowerCase());
+  const scenes = catalog.scenarios;
+  const go = (n: number) => {
+    setQuery('');
+    setNote('');
+    setStep(n);
+    scroll.current?.scrollTo({ y: 0, animated: false });
   };
-  // People who already agreed are done once they pick a level.
-  const pickLevel = (id: string) => (state.onboarded ? finish(id) : setLevel(id));
-
-  const pickLanguage = (l: Language) => {
-    setLanguage(l);
-    if (l.countries.length === 1) setCountry(l.countries[0].id);
+  const analyze = (text: string) => {
+    const result = suggestPlan(text, catalog.languages, scenes);
+    setSuggested(result.destinations);
+    setDetectedIds(result.ids);
+    setPlace(undefined);
+    setInput('');
+    go(1);
+    if (text.trim()) setNote(result.ids.length ? 'Suggested ' + result.ids.length + ' conversations. Review them after choosing your destination.' : 'No activities recognized. You can choose them in a moment.');
   };
-
-  const back = () => {
-    if (tripChoice !== null) setTripChoice(null);
-    else if (level) setLevel(null);
-    else if (country && language!.countries.length > 1) setCountry(null);
-    else if (language) {
-      setLanguage(null);
-      setCountry(null);
-    } else router.back();
+  const pick = async () => {
+    if (!reader) return;
+    setLoading(true);
+    setNote('');
+    try {
+      const text = await reader.pick();
+      if (text) analyze(text);
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const step = !language ? 0 : !country ? 1 : !level ? 2 : tripChoice === null ? 3 : 4;
-
+  const choose = (next: Destination) => {
+    const saved = state.places.find(p => p.language === next.language.code && p.country === next.country.id);
+    if (place?.country.id !== next.country.id || place?.language.code !== next.language.code) {
+      setIds([...new Set([...detectedIds, ...(saved?.ids ?? [])])]);
+    }
+    setPlace(next);
+    setDate(saved?.date ?? dateInDays(14));
+    setLevel(saved?.level ?? state.level);
+    go(2);
+  };
+  const save = (practiceOnly = false) => {
+    if (!place) return;
+    const language = place.language.code;
+    const country = place.country.id;
+    const existing = state.places.find(p => p.language === language && p.country === country);
+    const saved = { language, country, level, destination: existing?.destination || place.country.name,
+      date: practiceOnly ? null : date, ids: practiceOnly ? undefined : ids,
+      planId: practiceOnly ? undefined : existing?.planId ?? 'trip-' + Date.now() };
+    set({ language, country, level, onboarded: true, places: upsertPlace(state.places, saved),
+      trip: activeTrip(saved, place.country.name) });
+    if (state.onboarded) router.dismissTo('/');
+    else router.replace('/');
+  };
+  const [current] = destinations.filter(p => p.language.code === state.language && p.country.id === state.country);
+  const destinationList = query.trim() ? destinations.filter(p => matches(p.country.name + ' ' + p.language.name)) :
+    [...suggested, ...destinations.filter(p => !suggested.some(s => s.country.id === p.country.id && s.language.code === p.language.code))];
+  const options = query.trim() ? scenes.filter(s => matches(s.title + ' ' + s.intro)).map(s => s.id) : [...new Set([...ids, ...featured])];
+  const valid = daysUntil(date) !== null;
+  const noDate = date === '';
   return (
     <Screen>
-      <ScrollView contentContainerStyle={styles.content}>
-        {(step > 0 || state.onboarded) && <Button kind="ghost" title="‹ Back" onPress={back} style={styles.back} />}
-
-        {step === 0 && (
-          <>
-            <H1>What do you want to speak?</H1>
-            <Muted style={styles.sub}>Practice the conversations you'll actually have: ordering, asking, getting around.</Muted>
-            <View style={styles.grid}>
-              {catalog.languages.map((l) => (
-                <Card key={l.code} style={styles.tile} onPress={() => pickLanguage(l)} label={l.name}>
-                  <Text style={styles.flag}>{l.countries[0].flag}</Text>
-                  <Body style={styles.bold}>{l.name}</Body>
-                  <Muted>{l.native}</Muted>
-                </Card>
-              ))}
-            </View>
-          </>
-        )}
-
-        {step === 1 && (
-          <>
-            <H1>Where are you headed?</H1>
-            <Muted style={styles.sub}>People will talk the way they do there: local words, prices and manners.</Muted>
-            <View style={styles.grid}>
-              {language!.countries.map((c) => (
-                <Card key={c.id} style={styles.tile} onPress={() => setCountry(c.id)} label={c.name}>
-                  <Text style={styles.flag}>{c.flag}</Text>
-                  <Body style={styles.bold}>{c.name}</Body>
-                </Card>
-              ))}
-            </View>
-          </>
-        )}
-
-        {step === 2 && (
-          <>
-            <H1>How's your {language!.name}?</H1>
-            <Muted style={styles.sub}>You can change this any time.</Muted>
-            <View style={{ gap: space.md }}>
-              {catalog.levels.map((l) => (
-                <Card key={l.id} onPress={() => pickLevel(l.id)} label={l.name}>
-                  <Body style={styles.bold}>{l.name}</Body>
-                  <Muted>{LEVEL_BLURB[l.id] ?? ''}</Muted>
-                </Card>
-              ))}
-            </View>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            <H1>When&apos;s your trip?</H1>
-            <Muted style={styles.sub}>We&apos;ll build a quick 10-scene crash course so you&apos;re ready before takeoff.</Muted>
-            <View style={{ gap: space.md }}>
-              {[
-                { label: '✈️ In 7 days', sub: 'Fastest crash course', value: 7 as const },
-                { label: '🗓️ In 14 days', sub: 'Two-week prep plan', value: 14 as const },
-                { label: '🌍 In 30 days', sub: 'Full 30-day trip prep', value: 30 as const },
-                { label: '💬 Just practicing', sub: 'No trip date yet', value: 'none' as const },
-              ].map((opt) => (
-                <Card key={opt.label} onPress={() => setTripChoice(opt.value)} label={opt.label}>
-                  <Body style={styles.bold}>{opt.label}</Body>
-                  <Muted>{opt.sub}</Muted>
-                </Card>
-              ))}
-            </View>
-          </>
-        )}
-
-        {step === 4 && (
-          <>
-            <H1>Before you start</H1>
-            <Muted style={styles.sub}>{APP_NAME} uses AI to play the people you talk to.</Muted>
-            <Card style={styles.consent}>
-              <Body>
-                <Body style={styles.bold}>What you say and type is sent to AI services</Body> to understand your speech, write the replies and read them aloud.
-              </Body>
-              <Body>Nothing is linked to your name. There is no account, and conversations are not stored.</Body>
-              <Body>AI can make mistakes. Please don't share sensitive personal information in a conversation.</Body>
-            </Card>
-            <Button title="Agree and start" onPress={() => finish(level!)} style={styles.agree} />
-            <Muted style={styles.legal}>By continuing you agree to the Terms of Use and Privacy Policy.</Muted>
-            <Links
-              items={[
-                { title: 'Terms of Use', onPress: openTerms },
-                { title: 'Privacy Policy', onPress: openPrivacy },
-              ]}
-            />
-          </>
-        )}
+      <ScrollView ref={scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+        {(step > 0 || state.onboarded) && <Button title="‹ Back" kind="ghost" style={styles.back}
+          onPress={() => step ? go(step === 4 && noDate ? 2 : step - 1) : router.back()} />}
+        <Label>LOCALSPEAK · {['Your plans', 'Destination', 'Trip details', 'Your conversations', 'Privacy'][step]}</Label>
+        {!!note && <Muted>{note}</Muted>}
+        {step === 0 && <>
+          <H1>What’s on your itinerary?</H1>
+          <Body>Practice the conversations you’ll have on your trip.</Body>
+          {reader ? <Card style={styles.card}>
+            <Button title="Import itinerary" onPress={pick} loading={loading} />
+            <Muted>PDF with selectable text or TXT · up to 10 MB and 50 pages. The file stays on your device.</Muted>
+          </Card> : Platform.OS === 'ios' && <Muted>Rebuild the iPhone app to enable PDF and TXT imports.</Muted>}
+          <H2>Describe your plans</H2>
+          <TextInput style={[styles.input, styles.description]} multiline value={input} onChangeText={setInput}
+            placeholder="We’ll take the train from Tokyo to Kyoto, stay at a ryokan and try ramen."
+            placeholderTextColor={color.muted} accessibilityLabel="Your travel plans" maxLength={12000} />
+          <Muted>Paste or use keyboard dictation in English. LocalSpeak looks for familiar activities on this device and saves only your choices.</Muted>
+          <Button title={input.trim() ? 'Find conversations' : 'Choose activities myself'} kind={reader ? 'secondary' : 'primary'} onPress={() => analyze(input)} />
+        </>}
+        {step === 1 && <>
+          <H1>Where are you going?</H1>
+          <Muted>Choose one destination and the language you’ll use there.</Muted>
+          <TextInput style={styles.input} placeholder="Search country or language" value={query} onChangeText={setQuery} />
+          {!query && !!suggested.length && <Label>Suggested destinations first</Label>}
+          {!query && !suggested.length && current && state.onboarded && <Button title={'Keep ' + current.country.name} onPress={() => choose(current)} />}
+          {!destinationList.length && <Muted>Try the country name or language.</Muted>}
+          {destinationList.map(p => <Card key={p.language.code + p.country.id} onPress={() => choose(p)} label={p.country.name + ', ' + p.language.name}>
+            <Body>{p.country.flag}  {p.country.name} · {p.language.name}</Body>
+          </Card>)}
+        </>}
+        {step === 2 && place && <>
+          <H1>{place.country.flag} {place.country.name}</H1>
+          <H2>When do you leave?</H2>
+          <View style={styles.wrap}>{[7,14,30,60].map(d => <Chip key={d} title={d + ' days'} selected={date === dateInDays(d)} onPress={() => setDate(dateInDays(d))} />)}</View>
+          <TextInput style={styles.input} placeholder="YYYY-MM-DD" accessibilityLabel="Departure date" value={date} onChangeText={setDate} maxLength={10} />
+          {!valid && <Muted>Enter a valid departure date in YYYY-MM-DD format.</Muted>}
+          <H2>How’s your {place.language.name}?</H2>
+          <View style={styles.wrap}>{catalog.levels.map(l => <Chip key={l.id} title={l.name} selected={level === l.id} onPress={() => setLevel(l.id)} />)}</View>
+          <Button title="Review activities" disabled={!valid} onPress={() => go(3)} />
+          {!state.onboarded && <Button title="Just practice without a trip" kind="ghost" onPress={() => { setDate(''); go(4); }} />}
+        </>}
+        {step === 3 && place && <>
+          <H1>Practice in {place.language.name}</H1>
+          <Muted>{place.country.name} · {date} · {ids.length} selected</Muted>
+          <Body>Tap to add or remove conversations. You’ll practice them in the order selected.</Body>
+          <Button title={state.onboarded ? 'Save my plan' : 'Continue'} disabled={!ids.length} onPress={() => state.onboarded ? save() : go(4)} />
+          <TextInput style={styles.input} placeholder="Find an activity, like skiing" value={query} onChangeText={setQuery} />
+          <View style={styles.wrap}>{options.map(id => {
+            const scene = scenes.find(s => s.id === id);
+            if (!scene) return null;
+            const order = ids.indexOf(id);
+            return <Chip key={id} title={(order < 0 ? scene.emoji : '✓ ' + (order + 1)) + ' ' + scene.title} selected={order >= 0} onPress={() => setIds(toggleScene(ids, id))} />;
+          })}</View>
+          {!options.length && <Muted>Try another keyword. You can also practice a custom situation in the library.</Muted>}
+          {!ids.length && <Button title="Use 10 travel essentials" kind="secondary" onPress={() => setIds([...TRIP_SCENE_IDS])} />}
+        </>}
+        {step === 4 && <>
+          <H1>Before you start</H1>
+          <Body>LocalSpeak sends your practice speech and conversation text to AI services for transcription, replies and audio. It does not send your itinerary file or pasted plans.</Body>
+          <Muted>AI can make mistakes. Leave sensitive details out of practice conversations.</Muted>
+          <Links items={[{title:'Terms of Use', onPress: openTerms}, {title:'Privacy Policy', onPress: openPrivacy}]} />
+          <Button title="Agree and start" onPress={() => save(noDate)} />
+        </>}
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { justifyContent: 'center', padding: space.xl },
-  content: { padding: space.xl, paddingBottom: space.xxl },
-  back: { alignSelf: 'flex-start', paddingHorizontal: 0, minHeight: 40 },
-  sub: { marginTop: space.sm, marginBottom: space.xl, fontSize: 16 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  tile: { width: '47.5%', flexGrow: 1, gap: 2 },
-  flag: { fontSize: 34, marginBottom: space.xs },
-  bold: { fontWeight: '800' },
-  consent: { gap: space.md },
-  agree: { marginTop: space.xl },
-  legal: { textAlign: 'center', marginVertical: space.md },
+  page: { padding: space.xl, paddingBottom: space.xxl, gap: space.lg },
+  card: { gap: space.md },
+  back: { alignSelf: 'flex-start', paddingHorizontal: 0 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  input: { color: color.ink, backgroundColor: color.card, padding: space.lg, fontSize: 16, borderRadius: radius.md, borderWidth: 1, borderColor: color.line },
+  description: { minHeight: 125, textAlignVertical: 'top' },
 });

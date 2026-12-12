@@ -11,7 +11,7 @@ import { chooseVoice, discardRecordings, playRecording, say, sayNaturally, stopS
 
 export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[]; audioUri?: string };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
-export type Outcome = { stars: number; xp: number };
+export type Outcome = { stars: number; xp: number; independent: boolean };
 
 const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. You can add more in Settings.";
 
@@ -34,6 +34,8 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   const [review, setReview] = useState<Review | null>(null);
   const [listenCue, setListenCue] = useState(0); // goes up each time a line has been heard out: the learner's turn
   const nextId = useRef(1);
+  const attempt = useRef(0);
+  const finished = useRef(false);
   const alive = useRef(true);
   const pictured = useRef(new Set<string>()); // words already shown with a picture in this conversation
   const recordings = useRef<string[]>([]);
@@ -106,6 +108,9 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
 
   const begin = useCallback(() => {
     if (!start) return;
+    attempt.current++;
+    finished.current = false;
+    clearError();
     // The opening's meaning is in English, so immersion leaves it out.
     setMessages([{ ...start.opening, translation: immersion ? '' : start.opening.translation, id: nextId.current++, role: 'assistant' }]);
     pictured.current.clear();
@@ -116,23 +121,29 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     setReview(null);
     setPhase('talking');
     speak(start.opening.text);
-  }, [start, speak, immersion]);
+  }, [start, speak, immersion, clearError]);
 
   const finish = useCallback(() => {
+    if (finished.current || busy || !history.some((turn) => turn.role === 'user')) return;
+    finished.current = true;
+    const current = attempt.current;
     stopSpeaking();
     const isDaily = !!scenario && scenarioIndex === dailyIndex(scenarioCount) && state.dailyDone !== dayKey();
     const result = {
       stars: starsFor(goalsDone.length, goals.length, hintsUsed),
       xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: goals.length === 0 }),
     };
-    setOutcome(result);
+
     setPhase('results');
-    finishScene({ scenarioId: ref.scenario_id, ...result, isDaily });
+    const independent = goals.length > 0 && goalsDone.length === goals.length && hintsUsed === 0
+      && history.filter(turn => turn.role === 'user').length >= 2;
+    setOutcome({ ...result, independent });
+    finishScene({ scenarioId: ref.scenario_id, ...result, isDaily, independent });
     api
       .review(ref, history)
-      .then((r) => alive.current && setReview(r))
-      .catch(report);
-  }, [scenario, scenarioIndex, scenarioCount, state.dailyDone, goalsDone, goals.length, hintsUsed, finishScene, ref, history, report]);
+      .then((r) => alive.current && current === attempt.current && setReview(r))
+      .catch((e) => { if (current === attempt.current) report(e); });
+  }, [busy, scenario, scenarioIndex, scenarioCount, state.dailyDone, goalsDone, goals.length, hintsUsed, finishScene, ref, history, report]);
 
   // When the scene ends naturally the goodbye is heard first, so results are shown from a
   // callback that runs later. It reaches the newest `finish` through this ref.
@@ -194,7 +205,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     playRecording(uri);
   }, []);
 
-  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, playMine, clearError };
+  return { tripScene: !!state.trip?.ids?.includes(ref.scenario_id), revealMeaning: () => setHintsUsed(n => n + 1), phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, playMine, clearError };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

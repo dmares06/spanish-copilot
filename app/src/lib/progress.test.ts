@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bumpStreak, compareSpeech, currentStreak, dailyIndex, dayNumber, gradeCard, isDue, newCard, rankFor, starsFor, xpFor } from './progress.ts';
+import { bumpStreak, compareSpeech, currentStreak, dailyIndex, dayNumber, gradeCard, isDue, newCard, rankFor, starsFor, streakMessage, xpFor } from './progress.ts';
 
 test('ranks', () => {
   assert.equal(rankFor(0).rank.name, 'Tourist');
@@ -35,6 +35,11 @@ test('streaks', () => {
   assert.deepEqual(bumpStreak({ count: 4, last: '2026-02-26' }, '2026-03-01'), { count: 1, last: '2026-03-01' });
   assert.equal(currentStreak({ count: 4, last: '2026-02-28' }, '2026-03-01'), 4);
   assert.equal(currentStreak({ count: 4, last: '2026-02-27' }, '2026-03-01'), 0);
+  assert.equal(streakMessage({ count: 0, last: '' }, '2026-03-01').practicedToday, false);
+  assert.match(streakMessage({ count: 0, last: '' }, '2026-03-01').message, /starts your streak/);
+  assert.equal(streakMessage({ count: 4, last: '2026-02-28' }, '2026-03-01').message, 'Practice today to keep this 4-day streak.');
+  assert.match(streakMessage({ count: 4, last: '2026-02-27' }, '2026-03-01').message, /back at zero/);
+  assert.match(streakMessage({ count: 1, last: '2026-03-01' }, '2026-03-01').message, /2-day streak/);
   assert.equal(dayNumber('2026-03-09') - dayNumber('2026-03-08'), 1); // across a DST change
 });
 

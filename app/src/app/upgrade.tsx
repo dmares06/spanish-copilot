@@ -9,9 +9,9 @@ import { Body, Button, Card, H1, H2, IconButton, Label, Links, Muted, Notice, Sc
 import { color, radius, space } from '@/ui/theme';
 
 const BENEFITS = [
-  ['💬', 'Practice all day', 'Not just one conversation a day.'],
-  ['🎙️', 'Natural voices', 'About 60 lifelike conversations a month.'],
-  ['✈️', 'Ready for the trip', 'Every scene, plus your own situations.'],
+  ['✈️', 'Practice several scenes a day', 'Check in, find a taxi and order dinner in one sitting.'],
+  ['💬', 'Rehearse your own plans', 'Try a specific request, like changing a hotel reservation.'],
+  ['🎙️', 'More listening practice', '600 natural-voice replies a month in supported languages. Your phone’s voice takes over after that.'],
 ];
 
 const PLAN: Record<Exclude<OfferId, 'topup'>, { title: string; period: string; note: string }> = {
@@ -19,7 +19,7 @@ const PLAN: Record<Exclude<OfferId, 'topup'>, { title: string; period: string; n
   monthly: { title: 'Monthly', period: 'per month', note: 'Cancel any time' },
   trip: { title: 'Trip pass', period: 'once', note: '30 days, no renewal' },
 };
-const ORDER = ['annual', 'monthly', 'trip'] as const;
+const ORDER = ['trip', 'monthly', 'annual'] as const;
 
 const money = (amount: number, currency: string) => {
   try {
@@ -34,12 +34,13 @@ const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { 
 export default function Upgrade() {
   const { account, sync } = useAccount();
   const [offers, setOffers] = useState<Offer[] | null>(null);
-  const [selected, setSelected] = useState<OfferId>('annual');
+  const [selected, setSelected] = useState<OfferId>('trip');
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
+  const canBuy = storeAvailable && !!account?.payments;
   useEffect(() => {
-    if (!storeAvailable) return;
+    if (!canBuy) return;
     loadOffers()
       .then((list) => {
         setOffers(list);
@@ -47,7 +48,7 @@ export default function Upgrade() {
         if (first) setSelected(first);
       })
       .catch(() => setNote("Couldn't load plans. Check your connection and try again."));
-  }, []);
+  }, [canBuy]);
 
   /** Runs a store action, then asks the server what the learner now has. */
   const run = async (kind: 'buy' | 'restore', action: () => Promise<boolean>, done: (pro: boolean) => string | null) => {
@@ -62,7 +63,7 @@ export default function Upgrade() {
     }
   };
   const purchase = (offer: Offer) =>
-    run('buy', () => buy(offer), (pro) => (offer.id === 'topup' ? 'Added. Enjoy the extra conversations.' : pro ? null : "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment."));
+    run('buy', () => buy(offer), (pro) => (offer.id === 'topup' ? 'Natural-voice replies added.' : pro ? null : "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment."));
   const restorePurchases = () =>
     run('restore', () => restore().then(() => true), (pro) => (pro ? 'Welcome back. Your plan is restored.' : 'No active plan was found for this Apple account.'));
 
@@ -83,17 +84,17 @@ export default function Upgrade() {
           <>
             <Text style={styles.hero}>🎉</Text>
             <H1 style={styles.centered}>You're on the full plan</H1>
-            {account.pro_until && <Muted style={styles.centered}>Your plan runs to {dateText(account.pro_until)}. A subscription renews on that day.</Muted>}
+            {account.pro_until && <Muted style={styles.centered}>Full access through {dateText(account.pro_until)}.</Muted>}
             <Card style={styles.card}>
               <Label>Natural voice</Label>
-              <Body style={styles.bold}>About {Math.ceil(account.voice_left / 10)} conversations left</Body>
+              <Body style={styles.bold}>{account.voice_left} natural-voice replies left</Body>
               <Muted>Your allowance refills each month. When it runs out, your phone's voice takes over, or you can add more.</Muted>
-              {topup && <Button title={`Add 30 conversations · ${topup.price}`} kind="secondary" loading={busy === 'buy'} disabled={!!busy} onPress={() => purchase(topup)} />}
+              {canBuy && topup && <Button title={`Add 300 replies · ${topup.price}`} kind="secondary" loading={busy === 'buy'} disabled={!!busy} onPress={() => purchase(topup)} />}
             </Card>
           </>
         ) : (
           <>
-            <H1>Get ready for the real conversation</H1>
+            <H1>Practice before takeoff</H1>
             <View style={styles.benefits}>
               {BENEFITS.map(([emoji, title, detail]) => (
                 <View key={title} style={styles.benefit}>
@@ -106,8 +107,9 @@ export default function Upgrade() {
               ))}
             </View>
 
-            {!storeAvailable && <Notice text="Plans are sold in the iPhone app." />}
-            {storeAvailable && !offers && !note && <ActivityIndicator color={color.brand} style={{ marginVertical: space.xl }} />}
+            {!storeAvailable && <Notice text="Purchases are unavailable in this version." />}
+            {canBuy && offers && !plans.length && <Notice text="No plans are available right now." />}
+            {canBuy && !offers && !note && <ActivityIndicator color={color.brand} style={{ marginVertical: space.xl }} />}
 
             {plans.map((offer) => {
               const plan = PLAN[offer.id as keyof typeof PLAN];
@@ -142,19 +144,19 @@ export default function Upgrade() {
       </ScrollView>
 
       <View style={styles.footer}>
-        {!account?.pro && choice && (
+        {canBuy && !account?.pro && choice && (
           <>
             <Button title={selected === 'trip' ? `Get the trip pass · ${choice.price}` : `Subscribe · ${choice.price} ${PLAN[selected as keyof typeof PLAN].period}`} loading={busy === 'buy'} disabled={!!busy} onPress={() => purchase(choice)} />
             <Muted style={styles.small}>
               {selected === 'trip'
-                ? 'A one-time payment charged to your Apple account. It does not renew.'
+                ? '30 days from purchase. Pay once with your Apple account. No automatic renewal.'
                 : 'Charged to your Apple account. Renews automatically at the same price until you cancel, which you can do any time in your Apple account settings, at least 24 hours before the period ends.'}
             </Muted>
           </>
         )}
         <Links
           items={[
-            ...(storeAvailable ? [{ title: busy === 'restore' ? 'Restoring…' : 'Restore purchases', onPress: () => void (busy || restorePurchases()) }] : []),
+            ...(canBuy ? [{ title: busy === 'restore' ? 'Restoring…' : 'Restore purchases', onPress: () => void (busy || restorePurchases()) }] : []),
             { title: 'Terms', onPress: openTerms },
             { title: 'Privacy', onPress: openPrivacy },
           ]}

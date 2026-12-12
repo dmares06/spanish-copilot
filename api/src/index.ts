@@ -178,7 +178,7 @@ app.post('/v1/scenes/start', async (c) => {
   await claimScene(c.env, user, account);
   try {
     // Openings for catalog scenes are the same for everyone, so they are generated once and reused.
-    const key = scene.scenario && ['start2', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
+    const key = scene.scenario && ['start3', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
     if (key) {
       const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
       if (cached) return c.body(cached, 200, JSON_HEADERS);
@@ -206,6 +206,23 @@ app.post('/v1/scenes/start', async (c) => {
   }
 });
 
+function spokenWords(line: string) {
+  return line.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[\p{P}\s]+/gu, ' ').trim();
+}
+
+// Guard against missed checklist items in the Spanish introductory scene.
+function introductionGoals(messages: Message[]): number[] {
+  const found = new Set<number>();
+  for (const message of messages) {
+    if (message.role !== 'user') continue;
+    const words = spokenWords(message.content);
+    if (/\b(hola|buenos dias|buenas tardes|buenas noches|que tal)\b/.test(words)) found.add(1);
+    if (/(?:^| )(?:me llamo|mi nombre es) \p{L}+/u.test(words) && !/\bno me llamo\b/.test(words)) found.add(2);
+    if (/\b(adios|hasta luego|hasta pronto|hasta manana|nos vemos|chao|chau)\b/.test(words)) found.add(3);
+  }
+  return [...found];
+}
+
 app.post('/v1/scenes/turn', async (c) => {
   const req = await read(c.req.raw, TurnRequest);
   const scene = sceneFrom(req);
@@ -226,7 +243,10 @@ app.post('/v1/scenes/turn', async (c) => {
 
   const goalCount = goalsOf(scene).length;
   const reported: unknown[] = Array.isArray(data.goals_done) ? data.goals_done : [];
-  const done = [...req.goals_done, ...reported].filter((g): g is number => Number.isInteger(g) && (g as number) >= 1 && (g as number) <= goalCount);
+  const detected = scene.language.code === 'es' && scene.scenario?.id === 'say_hello' ? introductionGoals(messages) : [];
+  const done = [...req.goals_done, ...detected, ...reported]
+    .map((g) => typeof g === 'string' && /^[1-9][0-9]*$/.test(g) ? Number(g) : g)
+    .filter((g): g is number => Number.isInteger(g) && (g as number) >= 1 && (g as number) <= goalCount);
 
   return c.json({
     reply,
@@ -258,8 +278,10 @@ app.post('/v1/scenes/review', async (c) => {
 
   const improve = (Array.isArray(data.improve) ? data.improve : [])
     .filter((i) => i && typeof i === 'object' && text(i.better))
-    .slice(0, 3)
-    .map((i) => ({ said: text(i.said, 300), better: text(i.better, 300), why: text(i.why, 300) }));
+    .map((i) => ({ said: text(i.said, 300), better: text(i.better, 300), why: text(i.why, 300) }))
+    .filter(({ said, better, why }) => spokenWords(said) && spokenWords(better) && spokenWords(said) !== spokenWords(better)
+      && !/\b(punctuation|capitalization|accent marks?)\b/i.test(why))
+    .slice(0, 3);
   return c.json({ summary: text(data.summary), went_well: strings(data.went_well, 3), improve, phrases: phrases(data.phrases, 4) });
 });
 

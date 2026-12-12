@@ -22,6 +22,9 @@ const PHOTO = { src: { medium: 'https://images.pexels.com/photos/1/coffee.jpeg?h
 let photos: unknown[] = [];
 let photoStatus = 200;
 let photoCalls: { query: string; key: string }[] = [];
+/** Recognizer replies, consumed in order. An empty queue uses the default line. */
+let sttQueue: string[] = [];
+let sttLanguages: (string | null)[] = [];
 
 beforeEach(async () => {
   reply = {};
@@ -35,12 +38,19 @@ beforeEach(async () => {
   photos = [PHOTO];
   photoStatus = 200;
   photoCalls = [];
+  sttQueue = [];
+  sttLanguages = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     if (url.includes('/subscribers/')) {
       storeCalls.push({ method: init?.method ?? 'GET', url, key: new Headers(init?.headers).get('Authorization') ?? '' });
       return Response.json({ subscriber }, { status: storeStatus });
     }
-    if (url.endsWith('/audio/transcriptions')) return Response.json({ text: ' me duele la cabeza ' });
+    if (url.endsWith('/audio/transcriptions')) {
+      const form = init.body as FormData;
+      sttLanguages.push((form.get('language') as string | null) ?? null);
+      const text = sttQueue.length > 0 ? sttQueue.shift()! : ' me duele la cabeza ';
+      return Response.json({ text });
+    }
     if (url.includes('/search?')) {
       photoCalls.push({ query: new URL(url).searchParams.get('query') ?? '', key: new Headers(init.headers).get('Authorization') ?? '' });
       return Response.json({ photos }, { status: photoStatus });
@@ -146,6 +156,16 @@ describe('scenes', () => {
     expect(modelCalls[0].system).toContain('Returning a rental scooter');
   });
 
+  it('credits the learner across Spanish introductions even when the model misses every goal', async () => {
+    reply = { reply: '¡Hasta luego!', goals_done: [] };
+    const body = { ...SCENE, country: 'MX', scenario_id: 'say_hello', text: 'Estoy bien, gracias. Me llamo Alex. ¡Adiós!',
+      history: [{ role: 'user', content: 'Hola, yo llamo Alex. ¿Cómo estás?' }] };
+    const token = await session();
+    const turn = async (request: unknown) => (await (await post('/v1/scenes/turn', request, token)).json()) as any;
+    expect((await turn(body)).goals_done).toEqual([1, 2, 3]);
+    expect((await turn({ ...body, text: 'Gracias', history: [{ role: 'assistant', content: 'Hola, me llamo Elena. Adiós' }] })).goals_done).toEqual([]);
+  });
+
   it('merges goals and drops anything malformed from the model', async () => {
     reply = { reply: 'Claro.', translation: 'Sure.', goals_done: [2, 99, 'x', true, 2], hints: [PHRASE, { bad: 1 }], done: false };
     const body = { ...SCENE, name: 'Elena', text: 'Me duele la cabeza', goals_done: [1], history: [{ role: 'assistant', content: 'Buenas tardes.' }] };
@@ -177,7 +197,11 @@ describe('scenes', () => {
   });
 
   it('keeps only well-formed review items', async () => {
-    reply = { summary: 'Good.', went_well: ['Polite', 3], improve: [{ said: 'a', better: 'b', why: 'c' }, { said: 'no fix' }], phrases: [PHRASE] };
+    reply = { summary: 'Good.', went_well: ['Polite', 3], improve: [
+      { said: 'adios', better: '¡Adiós!', why: 'Punctuation' },
+      { said: 'Hola', better: 'Hola', why: 'More natural' },
+      { said: 'a', better: 'b', why: 'c' }, { said: 'no fix' },
+    ], phrases: [PHRASE] };
     const body = { ...SCENE, history: [{ role: 'user', content: 'hola' }] };
     const data = (await (await post('/v1/scenes/review', body, await session())).json()) as any;
     expect(data.went_well).toEqual(['Polite']);
@@ -438,6 +462,14 @@ describe('transcribe', () => {
   it('returns the recognized text', async () => {
     const response = await upload('es', new File([new Uint8Array(100)], 'speech.m4a', { type: 'audio/m4a' }), await session());
     expect(await response.json()).toEqual({ text: 'me duele la cabeza' });
+    expect(sttLanguages).toEqual(['es']);
+  });
+
+  it('listens again without a language when the locked one hears nothing', async () => {
+    sttQueue = ['', 'hola'];
+    const response = await upload('es', new File([new Uint8Array(4_000)], 'speech.m4a', { type: 'audio/mp4' }), await session());
+    expect(await response.json()).toEqual({ text: 'hola' });
+    expect(sttLanguages).toEqual(['es', null]);
   });
 
   it('rejects unknown languages, non-audio files and oversized recordings', async () => {
