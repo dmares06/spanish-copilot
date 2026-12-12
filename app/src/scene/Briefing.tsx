@@ -13,6 +13,10 @@ type Props = { session: SceneSession; scenario: Scenario | null; title: string; 
 export function Briefing({ session, scenario, title, country, level }: Props) {
   const { start, custom, goals, begin } = session;
   if (!start) return null;
+  const originalName = scenario?.character.split(',')[0].trim();
+  const intro = scenario && originalName && /^\p{Lu}[\p{L} .'-]*$/u.test(originalName)
+    ? scenario.intro.replaceAll(originalName, () => start.name)
+    : scenario?.intro ?? custom;
 
   return (
     <View style={{ flex: 1 }}>
@@ -22,7 +26,7 @@ export function Briefing({ session, scenario, title, country, level }: Props) {
         <Muted style={styles.where}>
           {country.flag} {country.name} · {level.name}
         </Muted>
-        <Body>{scenario?.intro ?? custom}</Body>
+        <Body>{intro}</Body>
 
         {!!start.phrases.length && (
           <Card style={styles.card}>

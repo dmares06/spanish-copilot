@@ -117,7 +117,7 @@ export default function Home() {
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>{quickScene.title}</Text>
               <Text style={styles.heroSub} numberOfLines={2}>
-                {quickScene.intro}
+                {quickScene.goals[0] ?? quickScene.intro}
               </Text>
             </View>
           </View>

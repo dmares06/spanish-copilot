@@ -11,7 +11,8 @@ const activities: Record<string, RegExp> = {
   cafe: /\b(coffee|cafes?|matcha)\b/,
   taxi: /\b(cab|taxis?)\b/,
   car_rental: /\b(rent(?:ing)? (?:a |the )?car|car hire|car rental|rental car)\b/,
-  market: /\b(markets?|shopping|souvenirs?)\b/,
+  market: /\b(bargain\w*|haggl\w*)\b/,
+  how_much: /\b(markets?|shopping|souvenirs?)\b/,
   street_food: /\b(street food|food stalls?)\b/,
   hot_springs: /\b(onsens?|hot springs?)\b/,
   surf_lesson: /\b(surfing|surf lessons?|surf)\b/,
@@ -40,7 +41,7 @@ const cities: Record<string, string[]> = {
   DE: ['berlin', 'munich'], PT: ['lisbon', 'porto'], KR: ['seoul'], TH: ['bangkok', 'phuket'],
 };
 
-export const featured = ['hotel', 'train_ticket', 'restaurant', 'taxi', 'car_rental', 'airbnb_host', 'market',
+export const featured = ['hotel', 'train_ticket', 'restaurant', 'taxi', 'car_rental', 'airbnb_host', 'how_much',
   'tour_booking', 'surf_lesson', 'cafe', 'museum_ticket', 'conference_badge', 'directions', 'repeat_please'];
 
 const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\d]+/gu, ' ').trim();

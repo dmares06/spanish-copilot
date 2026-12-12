@@ -12,6 +12,7 @@ test('Japan itinerary gives Japanese, ordered activities, no private text', () =
   const plan = suggestPlan('Tokyo • JR pass to Kyoto, ryokan, onsen, ramen, ramen. Ref ABC789', languages, scenes);
   assert.equal(plan.destinations[0].language.code, 'ja');
   assert.deepEqual(plan.ids, ['train_ticket','hotel','hot_springs','restaurant']);
+  assert.deepEqual(suggestPlan('Shopping at a market in Tokyo', languages, scenes).ids, ['how_much']);
   assert.ok(!JSON.stringify(plan).includes('ABC789'));
 });
 
