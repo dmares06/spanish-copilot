@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useCatalog } from '@/lib/catalog';
+import { upsertPlace, type SavedPlace } from '@/lib/places';
 import { usePractice } from '@/lib/selectors';
 import { sceneKey, useStore } from '@/lib/store';
-import { dateInDays, daysUntil, TRIP_SCENE_IDS, tripReadiness } from '@/lib/trip';
+import { dateInDays, daysUntil, TRIP_SCENE_IDS, practiceStatus, tripPace, tripReadiness } from '@/lib/trip';
 import { Body, Button, Card, Chip, H1, H2, IconButton, Label, Muted, ProgressBar, Screen, Stars } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -16,7 +17,7 @@ const PRESETS = [
   { label: '60 days', days: 60 },
 ];
 
-/** Trip Countdown setup + the curated 10-scene "Trip Ready" crash course. */
+/** Review a personalized plan or an existing travel essentials pack. */
 export default function Trip() {
   const { catalog } = useCatalog();
   const { state, set } = useStore();
@@ -26,26 +27,50 @@ export default function Trip() {
 
   const tripScenes = useMemo(() => {
     const byId = new Map((catalog?.scenarios ?? []).map((s) => [s.id, s]));
-    return TRIP_SCENE_IDS.flatMap((id) => {
+    return (state.trip?.ids ?? TRIP_SCENE_IDS).flatMap((id) => {
       const found = byId.get(id);
       return found ? [found] : [];
     });
-  }, [catalog]);
+  }, [catalog, state.trip?.ids]);
 
   if (!practice) return null;
 
-  const readiness = tripReadiness(state.scenes, state.language);
+  const scope = state.trip?.planId ?? state.language;
+  const readiness = tripReadiness(state.scenes, scope, tripScenes.map(s => s.id));
   const days = daysUntil(date);
   const activeTrip = state.trip;
+  const departure = activeTrip ? daysUntil(activeTrip.date) : days;
+  const next = tripScenes.find((s) => s.id === readiness.nextId);
 
   const save = () => {
     const cleanDest = destination.trim() || practice.country.name;
-    const cleanDate = daysUntil(date) !== null ? date.trim() : dateInDays(14);
-    set({ trip: { destination: cleanDest, date: cleanDate, language: practice.language.code, country: practice.country.id } });
+    if (days === null) return;
+    const cleanDate = date.trim();
+    const place: SavedPlace = {
+      ...activeTrip,
+      language: practice.language.code,
+      country: practice.country.id,
+      level: state.level,
+      destination: cleanDest,
+      date: cleanDate,
+    };
+    set({
+      trip: { ...activeTrip, destination: cleanDest, date: cleanDate, language: place.language, country: place.country },
+      places: upsertPlace(state.places, place),
+    });
   };
 
   const clear = () => {
-    set({ trip: null });
+    set({
+      trip: null,
+      places: upsertPlace(state.places, {
+        language: practice.language.code,
+        country: practice.country.id,
+        level: state.level,
+        destination: '',
+        date: null,
+      }),
+    });
     router.back();
   };
 
@@ -61,24 +86,31 @@ export default function Trip() {
     <Screen>
       <View style={styles.bar}>
         <IconButton icon="←" label="Back" onPress={() => router.back()} />
-        <H2>Trip Countdown</H2>
+        <H2>My trip</H2>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Card style={styles.hero}>
-          <Label style={{ color: '#FFD9CF' }}>✈️ TRIP READINESS · {Math.round(readiness.pct * 100)}%</Label>
+          <Label style={{ color: '#FFD9CF' }}>✈️ TRIP PRACTICE · {Math.round(readiness.pct * 100)}%</Label>
           <H1 style={{ color: '#fff' }}>{activeTrip ? activeTrip.destination : practice.country.name}</H1>
           <Text style={styles.heroSub}>
-            {countdownLabel(activeTrip ? daysUntil(activeTrip.date) : days)} · {readiness.done} of {readiness.total} essential scenes done
+            {countdownLabel(departure)} · {readiness.done} of {readiness.total} conversations complete
           </Text>
+          <Text style={styles.heroSub}>{tripPace(departure, readiness.total - readiness.done)}</Text>
           <ProgressBar value={readiness.pct} />
-          {readiness.nextId && (
+          {next && (
             <Button
-              title="Practice next trip scene"
-              onPress={() => router.push({ pathname: '/scene/[id]', params: { id: readiness.nextId! } })}
+              title={(readiness.retry ? 'Retry · ' : 'Practice · ') + next.title}
+              onPress={() => router.push({ pathname: '/scene/[id]', params: { id: next.id } })}
               style={{ marginTop: space.xs }}
             />
           )}
+        </Card>
+
+        <Button title="Edit activities or import itinerary" kind="secondary" onPress={() => router.push('/onboarding')} />
+        <Card style={styles.form} onPress={() => router.push('/survival')} label="Open pocket phrases">
+          <H2>Pocket phrases · {practice.country.name}</H2>
+          <Muted>Open once while online to save essential phrases. Show them in large text when you need help.</Muted>
         </Card>
 
         <Card style={styles.form}>
@@ -108,18 +140,19 @@ export default function Trip() {
             autoCorrect={false}
             maxLength={10}
           />
+          {days === null && <Muted>Enter a valid date in YYYY-MM-DD format.</Muted>}
           <View style={styles.formButtons}>
-            <Button title={activeTrip ? 'Save changes' : 'Start Trip Countdown'} onPress={save} />
+            <Button title={activeTrip ? 'Save changes' : 'Start Trip Countdown'} disabled={days === null} onPress={save} />
             {activeTrip && <Button title="Clear trip" kind="secondary" onPress={clear} />}
           </View>
         </Card>
 
-        <H2 style={{ marginTop: space.sm }}>Your 10-scene Trip Pack</H2>
-        <Muted>Complete these 10 quick conversations and you&apos;ll handle 90% of real travel moments in {practice.country.name}.</Muted>
+        <H2 style={{ marginTop: space.sm }}>Your conversations</H2>
+        <Muted>{activeTrip?.planId ? 'To reach Ready, meet every goal over at least two turns without revealing translations or hints.' : 'Meet every goal to complete a scene.'}</Muted>
 
         {tripScenes.map((s, i) => {
-          const rec = state.scenes[sceneKey(state.language, s.id)];
-          const done = !!rec && rec.plays > 0;
+          const rec = state.scenes[sceneKey(scope, s.id)];
+          const done = rec?.independent ?? ((rec?.stars ?? 0) >= 2);
           return (
             <Card
               key={s.id}
@@ -134,7 +167,7 @@ export default function Trip() {
                 <Body style={styles.bold} numberOfLines={1}>
                   {s.title}
                 </Body>
-                <Muted numberOfLines={1}>{s.character}</Muted>
+                <Muted numberOfLines={1}>{activeTrip?.planId ? practiceStatus(rec) : s.character}</Muted>
               </View>
               <Stars count={rec?.stars ?? 0} />
             </Card>

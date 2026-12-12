@@ -30,6 +30,7 @@ export function Results({ session, title, languageName, country, level }: Props)
   }, [pop]);
   if (!outcome) return null;
 
+  const missed = goals.findIndex((_, i) => !goalsDone.includes(i + 1));
   const share = () => {
     const stars = '★'.repeat(outcome.stars) + '☆'.repeat(3 - outcome.stars);
     const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with ${APP_NAME}.`;
@@ -47,7 +48,10 @@ export function Results({ session, title, languageName, country, level }: Props)
               </Text>
             ))}
           </Text>
-          <H1>{HEADLINE[outcome.stars]}</H1>
+          <H1>{session.tripScene ? (outcome.independent ? 'Ready' : missed >= 0 ? 'Learning' : 'Almost ready') : HEADLINE[outcome.stars]}</H1>
+          {session.tripScene && !outcome.independent && missed < 0 && (
+            <Muted>Try two turns without hints or translations. You can replay the audio as often as you need.</Muted>
+          )}
           <Text style={styles.xp}>+{outcome.xp} XP</Text>
           {outcome.stars > 0 && <Button title="Share" kind="ghost" onPress={share} style={styles.share} />}
         </Animated.View>
@@ -63,6 +67,13 @@ export function Results({ session, title, languageName, country, level }: Props)
                 </Body>
               );
             })}
+          </Card>
+        )}
+
+        {missed >= 0 && (
+          <Card style={styles.card}>
+            <Label>Focus on this next time</Label>
+            <Body>{goals[missed]}</Body>
           </Card>
         )}
 

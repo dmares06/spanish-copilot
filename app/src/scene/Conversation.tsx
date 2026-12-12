@@ -5,7 +5,7 @@ import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linki
 import { useStore } from '@/lib/store';
 import { pauseFor } from '@/lib/turnTaking';
 import type { Country, Language, Level, Picture } from '@/lib/types';
-import { useVoiceInput } from '@/lib/voice';
+import { say, useVoiceInput } from '@/lib/voice';
 import { H2, IconButton, Muted, Notice, tap } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
 import { color, radius, shadow, space } from '@/ui/theme';
@@ -67,9 +67,10 @@ export function Conversation({ session, language, country, level }: Props) {
     if (text !== null) heard(text, voice.lastUri.current ?? undefined);
   };
 
-  const replay = async (text: string) => {
+  const replay = async (text: string, slow = false) => {
     await stopListening();
-    speak(text);
+    if (slow) say(text, country.locale, level.speech_rate * 0.72, () => { if (canListen) void listen(); });
+    else speak(text);
   };
 
   const replayMine = async (uri: string) => {
@@ -124,7 +125,7 @@ export function Conversation({ session, language, country, level }: Props) {
 
       <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled">
         {messages.map((m) => (
-          <Bubble key={m.id} message={m} immersion={immersion} onReplay={() => replay(m.text)} onReplayMine={m.audioUri ? () => replayMine(m.audioUri!) : undefined} />
+          <Bubble key={m.id} message={m} immersion={immersion} onMeaning={session.revealMeaning} onSlow={() => replay(m.text, true)} onReplay={() => replay(m.text)} onReplayMine={m.audioUri ? () => replayMine(m.audioUri!) : undefined} />
         ))}
         {busy && <ActivityIndicator color={color.muted} style={styles.thinking} />}
       </ScrollView>
@@ -180,7 +181,7 @@ export function Conversation({ session, language, country, level }: Props) {
   );
 }
 
-function Bubble({ message, immersion, onReplay, onReplayMine }: { message: Message; immersion: boolean; onReplay: () => void; onReplayMine?: () => void }) {
+function Bubble({ message, immersion, onMeaning, onSlow, onReplay, onReplayMine }: { onSlow: () => void; onMeaning: () => void; message: Message; immersion: boolean; onReplay: () => void; onReplayMine?: () => void }) {
   const [showMeaning, setShowMeaning] = useState(false);
   if (message.role === 'user') {
     return (
@@ -204,7 +205,10 @@ function Bubble({ message, immersion, onReplay, onReplayMine }: { message: Messa
   return (
     <Pressable
       style={[styles.bubble, styles.theirs]}
-      onPress={() => setShowMeaning((v) => !v)}
+      onPress={() => {
+        if (!showMeaning) onMeaning();
+        setShowMeaning(!showMeaning);
+      }}
       disabled={!message.translation}
       accessibilityHint={immersion ? 'Tap to show or hide a simpler way to say it' : 'Tap to show or hide the English meaning'}>
       <Text style={styles.bubbleText}>{message.text}</Text>
@@ -213,7 +217,10 @@ function Bubble({ message, immersion, onReplay, onReplayMine }: { message: Messa
       {message.pictures?.length ? <Pictures pictures={message.pictures} /> : null}
       <View style={styles.bubbleActions}>
         <Pressable onPress={onReplay} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hear native voice">
-          <Text style={styles.action}>🔊 Native</Text>
+          <Text style={styles.action}>Replay</Text>
+        </Pressable>
+        <Pressable onPress={onSlow} accessibilityRole="button" accessibilityLabel="Replay slowly">
+          <Text style={styles.action}>Slower</Text>
         </Pressable>
         {message.translation ? <Text style={styles.action}>{showMeaning ? 'Hide' : immersion ? 'Say it simpler' : 'Tap for meaning'}</Text> : null}
       </View>

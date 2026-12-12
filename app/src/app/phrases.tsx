@@ -122,7 +122,11 @@ function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }:
         title={voice.state === 'recording' ? '■ Tap when done' : voice.state === 'transcribing' ? 'Listening…' : revealed ? '🎙️ Say it again' : '🎙️ Say it'}
         loading={voice.state === 'transcribing'}
         kind={revealed ? 'secondary' : 'primary'}
-        onPress={async () => (voice.state === 'recording' ? heard((await voice.finish()) ?? '') : voice.start())}
+        onPress={async () => {
+          if (voice.state !== 'recording') return voice.start();
+          const text = await voice.finish();
+          if (text !== null) heard(text);
+        }}
       />
       {revealed ? (
         <View style={styles.grades}>

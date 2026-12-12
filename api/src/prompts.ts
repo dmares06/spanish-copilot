@@ -78,6 +78,8 @@ export function startPrompt(scene: Scene): string {
 
 ${situation(scene)}
 
+${goals(scene)}
+
 LANGUAGE: ${tongue(scene)}
 ${scene.level.style}
 ${words}
@@ -89,9 +91,9 @@ Respond with a single JSON object and nothing else:
   "gender": "female" or "male", matching that name,
   "opening": "your opening line in ${scene.language.name}",${roman}
   "translation": "natural English translation of the opening",
-  "local_tips": [exactly 2 short, practical local slang or cultural etiquette tips specific to ${scene.country.name} for this situation, in English (e.g. local wording, formality, or tipping)],
+  "local_tips": [up to 2 reliable tips, each with a concrete example of what to say and when. Skip generic advice and uncertain claims. Focus on usage specific to ${scene.country.name} for this situation, in English (e.g. local wording, formality, or tipping)],
   "hints": [exactly 3 different things the learner could say in reply, each as ${phraseShape(scene)}],
-  "phrases": [exactly 6 phrases the learner will find most useful in this situation, same shape]
+  "phrases": [up to 6 short lines the learner can say, same shape. First give a direct reply to your opening that tackles the first goal. Then cover each remaining goal in order, including any goodbye. Use concrete examples, no blanks or character lines]
 }`;
 }
 
@@ -124,8 +126,10 @@ HOW YOU SPEAK
 - If the learner speaks English, stay in character: answer in very simple ${scene.language.name} as if you understood the gist.
 - Adapt gender and formality to how the learner actually speaks.
 - Keep it suitable for a general audience: nothing sexually explicit, hateful or graphically violent, and no instructions for anything dangerous or illegal. If the learner pushes that way, react as a polite person would and steer back to the situation.
+- After their first answer, ask one realistic follow-up about their choice, timing or a possible complication. Vary the question on repeat visits. Skip this if they already said goodbye.
 - When the learner has done what they came to do and says goodbye, give a short goodbye and end the scene.
 
+Score only the learner's own lines across all turns. Accept equivalent wording and understandable attempts despite small grammatical errors. A single line can meet several goals. Never award credit for your own words or hints.
 The learner's messages come from speech recognition, so ignore missing punctuation, accents and capitalization.
 
 Respond with a single JSON object and nothing else:
@@ -163,7 +167,7 @@ ${situation(scene)}
 ${goalLine}
 You will receive the transcript. Lines marked LEARNER came from speech recognition, so ignore punctuation, accents and capitalization entirely. Only comment on what the learner said, not the other speaker.
 
-Be specific and brief. Do not invent mistakes; if they did well, say so. Write explanations in English. Corrections use ${tongue(scene)}
+Give one concrete next step for an unfinished goal if any. Leave improve empty when there is no meaningful spoken correction. Be specific and brief. Do not invent mistakes; if they did well, say so. Write explanations in English. Corrections use ${tongue(scene)}
 
 Respond with a single JSON object and nothing else:
 {

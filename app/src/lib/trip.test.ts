@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { dateInDays, daysUntil, TRIP_SCENE_IDS, tripReadiness } from './trip.ts';
+import { dateInDays, daysUntil, TRIP_SCENE_IDS, tripPace, tripReadiness } from './trip.ts';
 
 test('daysUntil calculates future, today, past, and invalid dates', () => {
   const now = new Date(2026, 11, 11, 15, 30); // Dec 11, 2026
@@ -28,4 +28,37 @@ test('tripReadiness tracks progress and next scene', () => {
   assert.equal(partial.done, 2);
   assert.equal(partial.pct, 0.2);
   assert.equal(partial.nextId, 'taxi');
+});
+
+test('a missed scene comes back for practice without blocking new scenes', () => {
+  const scenes = { 'es:hotel': { stars: 1, plays: 1 } };
+  const ids = ['taxi', 'hotel'];
+  const plan = tripReadiness(scenes, 'es', ids);
+  assert.equal(plan.done, 0);
+  assert.equal(plan.nextId, 'hotel');
+  assert.equal(plan.retry, true);
+  const stalled = { 'es:taxi': { stars: 0, plays: 2 } };
+  assert.equal(tripReadiness(stalled, 'es', ids).nextId, 'hotel');
+  scenes['es:hotel'] = { stars: 0, plays: 3 };
+  assert.equal(tripReadiness(scenes, 'es', ids).nextId, 'taxi');
+  assert.equal(tripReadiness(scenes, 'es', ['hotel']).done, 0);
+  scenes['es:hotel'].stars = 2;
+  assert.equal(tripReadiness(scenes, 'es', ['hotel']).nextId, null);
+});
+
+test('pace adapts to progress and departure', () => {
+  assert.equal(daysUntil('2026-02-29'), null);
+  assert.match(tripPace(7, 10), /2 scenes a day/);
+  assert.match(tripPace(7, 7), /one scene a day/);
+  assert.match(tripPace(30, 10), /every 3 days/);
+  assert.match(tripPace(0, 4), /rehearse/);
+  assert.match(tripPace(0, 0), /All goals met/);
+});
+
+test('assisted completion stays in rotation and progress belongs to one trip', () => {
+  const scenes = { 'trip-a:hotel': { stars: 3, plays: 1, independent: false } };
+  assert.equal(tripReadiness(scenes, 'trip-a', ['hotel']).done, 0);
+  scenes['trip-a:hotel'].independent = true;
+  assert.equal(tripReadiness(scenes, 'trip-a', ['hotel']).done, 1);
+  assert.equal(tripReadiness(scenes, 'trip-b', ['hotel']).done, 0);
 });

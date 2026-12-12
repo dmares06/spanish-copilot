@@ -7,9 +7,9 @@ import { useCatalog } from '@/lib/catalog';
 import { currentStreak, dailyIndex, isDue, rankFor } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
 import { sceneKey, useStore } from '@/lib/store';
-import { daysUntil, tripReadiness } from '@/lib/trip';
+import { daysUntil, tripPace, tripReadiness } from '@/lib/trip';
 import type { Category, Scenario } from '@/lib/types';
-import { Body, Button, Card, H1, H2, Label, Muted, Notice, ProgressBar, Screen, Stars, tap } from '@/ui/kit';
+import { Body, Button, Card, Chip, H1, H2, Label, Muted, Notice, ProgressBar, Screen, Stars, tap } from '@/ui/kit';
 import { color, radius, space, tint, tintInk } from '@/ui/theme';
 
 const DIFFICULTY = ['', 'Easy', 'Medium', 'Hard'];
@@ -19,8 +19,10 @@ export default function Home() {
   const { state, ready } = useStore();
   const practice = usePractice();
   const { account } = useAccount();
+  const [library, setLibrary] = useState(false);
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [difficulty, setDifficulty] = useState<number | null>(null);
   const [custom, setCustom] = useState('');
 
   const categories = useMemo(() => new Map<string, Category>(catalog?.categories.map((c) => [c.id, c])), [catalog]);
@@ -36,6 +38,8 @@ export default function Home() {
     return counts;
   }, [catalog, state.scenes, state.language]);
 
+  const levelIndex = catalog?.levels.findIndex((l) => l.id === state.level) ?? -1;
+  const levelDifficulty = levelIndex >= 0 ? levelIndex + 1 : 1;
   const words = query.trim().toLowerCase();
   const showingScenes = !!categoryId || !!words;
   const scenarios = useMemo(() => {
@@ -43,9 +47,10 @@ export default function Home() {
     return (catalog?.scenarios ?? []).filter(
       (s) =>
         (!categoryId || s.category === categoryId) &&
+        (!difficulty || s.difficulty === difficulty) &&
         (!words || `${s.title} ${s.character} ${s.intro}`.toLowerCase().includes(words)),
     );
-  }, [catalog, showingScenes, categoryId, words]);
+  }, [catalog, showingScenes, categoryId, difficulty, words]);
 
   if (!ready) return null;
   if (!state.onboarded) return <Redirect href="/onboarding" />;
@@ -63,10 +68,9 @@ export default function Home() {
   const due = state.phrases.filter((p) => p.language === state.language && isDue(p.card)).length;
   const starsOf = (s: Scenario) => state.scenes[sceneKey(state.language, s.id)]?.stars ?? 0;
 
-  const readiness = tripReadiness(state.scenes, state.language);
+  const readiness = tripReadiness(state.scenes, state.trip?.planId ?? state.language, state.trip?.ids);
   const tripDays = state.trip ? daysUntil(state.trip.date) : null;
 
-  const levelDifficulty = Math.max(1, catalog.levels.findIndex((l) => l.id === state.level) + 1);
   const nextTripScene = state.trip && readiness.nextId ? catalog.scenarios.find((s) => s.id === readiness.nextId) : null;
   const upNext = catalog.scenarios.find((s) => s.difficulty === levelDifficulty && starsOf(s) < 2 && s.id !== daily.id);
   const quickScene = nextTripScene ?? upNext ?? daily;
@@ -79,79 +83,63 @@ export default function Home() {
     <Screen>
       <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
         <View style={styles.topBar}>
-          <Card style={styles.pill} onPress={() => router.push('/settings')} label="Settings: language, country, voice and level">
-            <Text style={styles.pillText}>
-              {practice.country.flag} {practice.language.name} · {practice.level.name}
+          <Card style={[styles.pill, styles.practicePill]} onPress={() => router.push('/practice')} label="Change language, place, and how we talk to you">
+            <Text style={styles.pillText} numberOfLines={1}>
+              {practice.country.flag} {practice.country.name} · {practice.level.name}
             </Text>
           </Card>
-          <View style={styles.pill} accessibilityLabel={`${streak} day streak`}>
-            <Text style={styles.pillText}>🔥 {streak}</Text>
-          </View>
+          <Card style={styles.pill} onPress={() => router.push('/settings')} label="Settings">
+            <Text style={styles.pillText}>Settings</Text>
+          </Card>
         </View>
-
-        {account && !account.pro && (
-          <Card style={styles.free} onPress={() => router.push('/upgrade')} label="Free plan. See plans">
-            <View style={{ flex: 1 }}>
-              <Body style={styles.bold}>{account.scenes_left ? 'Free plan · 1 conversation today' : "Today's free conversation is used"}</Body>
-              <Muted>{account.scenes_left ? 'Go further with natural voices and all-day practice.' : 'Come back tomorrow, or keep going now.'}</Muted>
-            </View>
-            <Text style={styles.freeAction}>See plans</Text>
+        {state.trip ? (
+          <View style={{gap: space.sm}}>
+            <H1>{state.trip.destination}</H1>
+            <Muted>{practice.language.name} · {tripDays === null ? state.trip.date : tripDays > 0 ? tripDays + (tripDays === 1 ? ' day to go' : ' days to go') : 'On your trip'}</Muted>
+            <ProgressBar value={readiness.pct} />
+            <Body>{readiness.done} of {readiness.total} {state.trip.planId ? 'ready independently' : 'complete'}</Body>
+            <Muted>{tripPace(tripDays, readiness.total - readiness.done)}</Muted>
+          </View>
+        ) : (
+          <Card style={{gap: space.md}}>
+            <H1>Planning a trip?</H1>
+            <Body>Bring your itinerary or describe your activities to build a practice plan.</Body>
+            <Button title="Plan my trip" onPress={() => router.push('/onboarding')} />
           </Card>
         )}
 
-        {/* One-tap 2-minute quick chat */}
-        <Card style={styles.hero}>
+        {(!state.trip || nextTripScene) && <Card style={styles.hero}>
           <Label style={{ color: '#FFD9CF' }}>
-            {nextTripScene ? 'NEXT ON YOUR TRIP PLAN' : '2-MINUTE LOCAL CHAT'}
+            {nextTripScene ? (readiness.retry ? 'TRY AGAIN' : 'NEXT ON YOUR TRIP PLAN') : '2-MINUTE LOCAL CHAT'} · {DIFFICULTY[quickScene.difficulty]}
           </Label>
           <View style={styles.row}>
             <Text style={styles.heroEmoji}>{quickScene.emoji}</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>{quickScene.title}</Text>
               <Text style={styles.heroSub} numberOfLines={2}>
-                {quickScene.intro}
+                {quickScene.goals[0] ?? quickScene.intro}
               </Text>
             </View>
           </View>
-          <Button title="Start 2-Min Local Chat" onPress={() => open(quickScene.id)} />
+          <Button title={nextTripScene ? (readiness.retry ? 'Retry this scene' : 'Practice this scene') : 'Start 2-Min Local Chat'} onPress={() => open(quickScene.id)} />
+        </Card>}
+
+        {state.trip && <>
+          <Button title={nextTripScene ? 'View my trip' : 'Review completed conversations'} kind="secondary" onPress={() => router.push('/trip')} />
+          <Button title="Add activities or import itinerary" kind="ghost" onPress={() => router.push('/onboarding')} />
+        </>}
+        <Card style={styles.free} onPress={() => router.push('/survival')} label="Pocket phrases">
+          <Body style={styles.bold}>🗣️  Pocket phrases</Body>
+          <Muted>Open to save offline</Muted>
         </Card>
-
-        {/* Trip Countdown */}
-        {state.trip ? (
-          <Card style={styles.tripCard} onPress={() => router.push('/trip')} label={`Trip to ${state.trip.destination}`}>
-            <View style={styles.row}>
-              <Text style={styles.tripEmoji}>✈️</Text>
-              <View style={{ flex: 1 }}>
-                <Body style={styles.bold}>
-                  {state.trip.destination}
-                  {tripDays !== null && tripDays > 0 ? ` in ${tripDays} ${tripDays === 1 ? 'day' : 'days'}` : tripDays === 0 ? ' · Today!' : ''}
-                </Body>
-                <Muted>
-                  Trip Ready: {readiness.done}/{readiness.total} scenes ({Math.round(readiness.pct * 100)}%)
-                </Muted>
-              </View>
-              <Text style={styles.freeAction}>Plan →</Text>
-            </View>
-            <ProgressBar value={readiness.pct} />
-          </Card>
-        ) : (
-          <Card style={styles.tripPrompt} onPress={() => router.push('/trip')} label="Set a trip countdown">
-            <Text style={styles.tripEmoji}>✈️</Text>
-            <View style={{ flex: 1 }}>
-              <Body style={styles.bold}>Going somewhere soon?</Body>
-              <Muted>Set a Trip Countdown for a 10-scene local crash course.</Muted>
-            </View>
-            <Text style={styles.freeAction}>Set →</Text>
-          </Card>
+        {account?.payments && !account.pro && (
+          <Button title={account.scenes_left ? 'Explore the trip pass' : 'Free practice used · View plans'} kind="secondary" onPress={() => router.push('/upgrade')} />
         )}
-
+        <Button title={library ? 'Close library' : 'More practice options'} kind="ghost" onPress={() => setLibrary(!library)} />
+        {library && <>
+          <Button title={'Progress · ' + streak + ' day streak'} kind="ghost" onPress={() => router.push('/progress')} />
         {/* Compact Quick Tools */}
         <View style={styles.tools}>
-          <Card style={styles.toolCard} onPress={() => router.push('/survival')} label="Offline Pocket Survival Card">
-            <Text style={styles.toolEmoji}>🆘</Text>
-            <Body style={styles.toolTitle}>Survival</Body>
-            <Muted style={styles.toolSub}>Offline card</Muted>
-          </Card>
           <Card style={styles.toolCard} onPress={() => router.push('/phrases')} label="Saved phrases">
             <Text style={styles.toolEmoji}>⭐</Text>
             <Body style={styles.toolTitle}>Phrases</Body>
@@ -168,7 +156,7 @@ export default function Home() {
         <View style={styles.sectionHead}>
           <H1>{activeCategory ? `${activeCategory.emoji} ${activeCategory.name}` : 'Pick a situation'}</H1>
           {activeCategory && (
-            <Pressable onPress={() => (tap(), setCategoryId(null))} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={() => (tap(), setCategoryId(null), setDifficulty(null))} hitSlop={8} accessibilityRole="button">
               <Text style={styles.freeAction}>‹ All categories</Text>
             </Pressable>
           )}
@@ -193,7 +181,10 @@ export default function Home() {
                 <Card
                   key={c.id}
                   style={[styles.catCard, { backgroundColor: tint(c.hue, 95) }]}
-                  onPress={() => setCategoryId(c.id)}
+                  onPress={() => {
+                    setCategoryId(c.id);
+                    setDifficulty(levelDifficulty);
+                  }}
                   label={`${c.name}, ${stat.total} scenes`}>
                   <Text style={styles.catEmoji}>{c.emoji}</Text>
                   <Body style={styles.bold} numberOfLines={1}>
@@ -206,9 +197,23 @@ export default function Home() {
               );
             })}
           </View>
-        ) : scenarios.length === 0 ? (
-          <Muted style={styles.empty}>No scenes match. Try another word, or describe your own below.</Muted>
         ) : (
+          <>
+            <View style={styles.chips}>
+              <Chip title="All" selected={difficulty === null} onPress={() => setDifficulty(null)} />
+              {DIFFICULTY.slice(1).map((name, index) => (
+                <Chip key={name} title={name} selected={difficulty === index + 1} onPress={() => setDifficulty(index + 1)} />
+              ))}
+            </View>
+            <Muted>Situation difficulty. Conversations stay at your {practice.level.name.toLowerCase()} pace.</Muted>
+            {scenarios.length === 0 ? (
+              <Muted style={styles.empty}>
+                {difficulty ? 'No scenes at this difficulty. Try All, or describe your own below.' : 'No scenes match. Try another word, or describe your own below.'}
+              </Muted>
+            ) : null}
+          </>
+        )}
+        {showingScenes && scenarios.length > 0 && (
           <View style={styles.sceneList}>
             {scenarios.map((item) => {
               const hue = categories.get(item.category)?.hue ?? 20;
@@ -225,7 +230,7 @@ export default function Home() {
                   </View>
                   <View style={styles.sceneMeta}>
                     <Stars count={starsOf(item)} />
-                    <Text style={[styles.difficulty, { color: tintInk(hue) }]}>{DIFFICULTY[item.difficulty]}</Text>
+                    <Text style={[styles.difficulty, { color: tintInk(hue), backgroundColor: tint(hue, 92) }]}>{DIFFICULTY[item.difficulty]}</Text>
                   </View>
                 </Card>
               );
@@ -262,6 +267,7 @@ export default function Home() {
           </View>
           <ProgressBar value={progress} />
         </Card>
+        </>}
       </ScrollView>
     </Screen>
   );
@@ -270,8 +276,10 @@ export default function Home() {
 const styles = StyleSheet.create({
   center: { justifyContent: 'center', padding: space.xl },
   list: { padding: space.lg, paddingBottom: space.xxl, gap: space.md },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   pill: { paddingVertical: space.sm, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, shadowOpacity: 0, elevation: 0 },
+  practicePill: { flex: 1, minWidth: 0 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   pillText: { fontSize: 15, fontWeight: '800', color: color.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   free: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: color.brandSoft, shadowOpacity: 0, elevation: 0 },
@@ -304,5 +312,5 @@ const styles = StyleSheet.create({
   sceneIcon: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   sceneEmoji: { fontSize: 26 },
   sceneMeta: { alignItems: 'flex-end', gap: 4 },
-  difficulty: { fontSize: 12, fontWeight: '800' },
+  difficulty: { fontSize: 12, fontWeight: '800', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
 });

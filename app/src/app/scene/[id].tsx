@@ -54,7 +54,7 @@ function Scene({ catalog, practice }: { catalog: Catalog; practice: Practice }) 
             <Muted numberOfLines={1}>{title}</Muted>
           </View>
         )}
-        {phase === 'talking' && <Button kind="ghost" title="Finish" onPress={finish} style={styles.finish} />}
+        {phase === 'talking' && <Button kind="ghost" title="Finish" disabled={session.busy || !session.messages.some((m) => m.role === 'user')} onPress={finish} style={styles.finish} />}
       </View>
 
       {phase === 'loading' && (

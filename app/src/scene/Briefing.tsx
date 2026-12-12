@@ -13,6 +13,10 @@ type Props = { session: SceneSession; scenario: Scenario | null; title: string; 
 export function Briefing({ session, scenario, title, country, level }: Props) {
   const { start, custom, goals, begin } = session;
   if (!start) return null;
+  const originalName = scenario?.character.split(',')[0].trim();
+  const intro = scenario && originalName && /^\p{Lu}[\p{L} .'-]*$/u.test(originalName)
+    ? scenario.intro.replaceAll(originalName, () => start.name)
+    : scenario?.intro ?? custom;
 
   return (
     <View style={{ flex: 1 }}>
@@ -22,7 +26,15 @@ export function Briefing({ session, scenario, title, country, level }: Props) {
         <Muted style={styles.where}>
           {country.flag} {country.name} · {level.name}
         </Muted>
-        <Body>{scenario?.intro ?? custom}</Body>
+        <Body>{intro}</Body>
+
+        {!!start.phrases.length && (
+          <Card style={styles.card}>
+            <Label>Try saying this first</Label>
+            <PhraseRow phrase={start.phrases[0]} locale={country.locale} rate={level.speech_rate} />
+            <Muted>Tap the speaker to listen, then say it out loud.</Muted>
+          </Card>
+        )}
 
         <Card style={styles.card}>
           <Label>You'll talk to</Label>
@@ -54,11 +66,11 @@ export function Briefing({ session, scenario, title, country, level }: Props) {
           </Card>
         )}
 
-        {start.phrases.length > 0 && (
+        {start.phrases.length > 1 && (
           <View>
             <H2 style={{ marginTop: space.md }}>Phrases you might need</H2>
             <Muted>Tap 🔊 to hear one, ☆ to keep it.</Muted>
-            {start.phrases.map((p) => (
+            {start.phrases.slice(1).map((p) => (
               <PhraseRow key={p.text} phrase={p} locale={country.locale} rate={level.speech_rate} />
             ))}
           </View>

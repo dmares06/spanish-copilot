@@ -14,7 +14,6 @@ import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Notice, 
 import { space } from '@/ui/theme';
 
 const REMINDER_HOURS = [8, 12, 18, 20];
-const REPLIES_PER_CONVERSATION = 10; // a typical scene, for showing what is left in terms people think in
 const hourLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
 
 export default function Settings() {
@@ -35,8 +34,7 @@ export default function Settings() {
     if (practice && !practice.language.natural_voice) return `Natural voices aren't available in ${practice.language.name} yet, so your phone's voice is used.`;
     if (state.voice === 'phone' || !account) return null;
     if (account.voice_left === 0) return "This month's natural voice is used up. Conversations continue with your phone's voice.";
-    const conversations = Math.ceil(account.voice_left / REPLIES_PER_CONVERSATION);
-    return conversations <= 10 ? `About ${conversations} conversation${conversations === 1 ? '' : 's'} of natural voice left this month.` : null;
+    return account.voice_left <= 100 ? account.voice_left + ' natural-voice replies left.' : null;
   };
   const voiceStatus = voiceNote();
 
@@ -73,19 +71,19 @@ export default function Settings() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {note && <Notice text={note} />}
 
-        <Card style={styles.card} onPress={() => router.push('/onboarding')} label="Change language, country or level">
+        <Card style={styles.card} onPress={() => router.push('/practice')} label="Change language, place, or how we talk to you">
           <Label>Practicing</Label>
           <Body style={styles.bold}>
             {practice ? `${practice.country.flag} ${practice.language.name} in ${practice.country.name} · ${practice.level.name}` : '…'}
           </Body>
-          <Muted>Tap to change. Your progress in each language is kept.</Muted>
+          <Muted>Tap to change language, place, or pace. Your progress in each language is kept.</Muted>
         </Card>
 
         {account?.payments && (
           <Card style={styles.card} onPress={() => router.push('/upgrade')} label="Your plan">
             <Label>Plan</Label>
             <Body style={styles.bold}>{planLine()}</Body>
-            <Muted>{account.pro ? 'Tap for details, or to add natural-voice conversations.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
+            <Muted>{account.pro ? 'View your natural-voice allowance.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
           </Card>
         )}
         {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={openSubscriptions} />}
