@@ -43,6 +43,17 @@ export function Briefing({ session, scenario, title, country, level }: Props) {
           </Card>
         )}
 
+        {!!start.local_tips?.length && (
+          <Card style={[styles.card, styles.tipsCard]}>
+            <Label style={{ color: color.warn }}>Local tips · {country.name}</Label>
+            {start.local_tips.map((tip) => (
+              <Body key={tip} style={styles.tipText}>
+                • {tip}
+              </Body>
+            ))}
+          </Card>
+        )}
+
         {start.phrases.length > 0 && (
           <View>
             <H2 style={{ marginTop: space.md }}>Phrases you might need</H2>
@@ -65,6 +76,8 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 56 },
   where: { marginBottom: space.sm },
   card: { marginTop: space.md, gap: space.xs },
+  tipsCard: { backgroundColor: color.warnSoft, shadowOpacity: 0, elevation: 0 },
+  tipText: { fontSize: 15, lineHeight: 22, color: color.ink },
   bold: { fontWeight: '800' },
   number: { fontWeight: '800', color: color.brand },
   footer: { padding: space.lg, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.bg },

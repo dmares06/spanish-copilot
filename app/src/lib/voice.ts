@@ -102,6 +102,36 @@ async function audioSource(audio: ArrayBuffer): Promise<{ uri: string; discard: 
   return { uri: file.uri, discard: () => file.exists && file.delete() };
 }
 
+/** Plays back one of the learner's own recorded turns so they can compare with the native voice. */
+export async function playRecording(uri: string, onDone?: () => void): Promise<void> {
+  stopSpeaking();
+  const mine = line;
+  try {
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    if (mine !== line) return;
+    const player = createAudioPlayer(uri);
+    playing = { player, discard: () => {} };
+    const done = once(onDone, 32_000);
+    player.addListener('playbackStatusUpdate', (status) => status.didJustFinish && done());
+    player.play();
+  } catch {
+    onDone?.();
+  }
+}
+
+/** Deletes cached turn recordings when leaving a scene. */
+export function discardRecordings(uris: string[]) {
+  if (Platform.OS === 'web') return;
+  for (const uri of uris) {
+    try {
+      const f = new File(uri);
+      if (f.exists) f.delete();
+    } catch {
+      // ignore cleanup failures
+    }
+  }
+}
+
 export type VoiceState = 'idle' | 'recording' | 'transcribing';
 
 /**
@@ -114,9 +144,10 @@ export type VoiceState = 'idle' | 'recording' | 'transcribing';
  */
 export function useVoiceInput(
   language: string,
-  onAutoFinish: (text: string) => void,
+  onAutoFinish: (text: string, audioUri?: string) => void,
   onError: (message: string) => void,
   handsFree?: { pauseMs: number; onNobody: () => void } | null,
+  keepRecording = false,
 ) {
   const on = { autoFinish: onAutoFinish, error: onError, nobody: handsFree?.onNobody };
   const pauseMs = handsFree?.pauseMs ?? null;
@@ -126,6 +157,7 @@ export function useVoiceInput(
   const busy = useRef(false);
   const finishing = useRef(false); // a tap and the pause detector can both try to finish the same recording
   const attempt = useRef(0); // which start() is current: cancelling or leaving the screen abandons one still starting up
+  const lastUri = useRef<string | null>(null);
   // The timers outlive a render, so they reach the newest callbacks through this ref.
   const latest = useRef(on);
   useEffect(() => {
@@ -151,10 +183,25 @@ export function useVoiceInput(
   const finish = useCallback(async (): Promise<string | null> => {
     if (!recorder.isRecording || finishing.current) return null;
     finishing.current = true;
+    lastUri.current = null;
     setState('transcribing');
     try {
       await stopRecording();
-      return recorder.uri ? await api.transcribe(recorder.uri, language) : '';
+      const rawUri = recorder.uri;
+      if (keepRecording && rawUri) {
+        if (Platform.OS === 'web') {
+          lastUri.current = rawUri;
+        } else {
+          try {
+            const copy = new File(Paths.cache, `mine-${Date.now()}.m4a`);
+            new File(rawUri).copy(copy);
+            lastUri.current = copy.uri;
+          } catch {
+            lastUri.current = null;
+          }
+        }
+      }
+      return rawUri ? await api.transcribe(rawUri, language) : '';
     } catch (e) {
       latest.current.error(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
       return '';
@@ -162,7 +209,7 @@ export function useVoiceInput(
       finishing.current = false;
       setState('idle');
     }
-  }, [recorder, language, stopRecording]);
+  }, [recorder, language, stopRecording, keepRecording]);
 
   const cancel = useCallback(async () => {
     try {
@@ -185,7 +232,7 @@ export function useVoiceInput(
       if (mine !== attempt.current) return void (await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }));
       recorder.record();
       setState('recording');
-      const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text));
+      const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text, lastUri.current ?? undefined));
       timers.current.limit = setTimeout(autoFinish, MAX_RECORDING_MS);
       if (pauseMs === null) return;
 
@@ -218,5 +265,5 @@ export function useVoiceInput(
     [stopRecording],
   );
 
-  return { state, start, finish, cancel };
+  return { state, start, finish, cancel, lastUri };
 }

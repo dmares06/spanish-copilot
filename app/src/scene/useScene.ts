@@ -7,9 +7,9 @@ import { useCatalog } from '@/lib/catalog';
 import { dailyIndex, dayKey, starsFor, xpFor } from '@/lib/progress';
 import { useStore } from '@/lib/store';
 import type { Country, Language, Level, Phrase, Picture, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
-import { chooseVoice, say, sayNaturally, stopSpeaking } from '@/lib/voice';
+import { chooseVoice, discardRecordings, playRecording, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 
-export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[] };
+export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[]; audioUri?: string };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
 export type Outcome = { stars: number; xp: number };
 
@@ -36,6 +36,7 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
   const nextId = useRef(1);
   const alive = useRef(true);
   const pictured = useRef(new Set<string>()); // words already shown with a picture in this conversation
+  const recordings = useRef<string[]>([]);
   const { immersion } = state;
 
   const report = useCallback((e: unknown) => {
@@ -98,6 +99,8 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     return () => {
       alive.current = false;
       stopSpeaking();
+      discardRecordings(recordings.current);
+      recordings.current = [];
     };
   }, [fetchStart]);
 
@@ -140,12 +143,13 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
 
   /** The learner said something. Returns false if it could not be sent (the text is not lost: the caller keeps it). */
   const send = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, audioUri?: string): Promise<boolean> => {
       if (busy || !text.trim()) return false;
       stopSpeaking();
       setBusy(true);
       clearError();
-      const mine: Message = { id: nextId.current++, role: 'user', text: text.trim(), translation: '' };
+      if (audioUri) recordings.current.push(audioUri);
+      const mine: Message = { id: nextId.current++, role: 'user', text: text.trim(), translation: '', audioUri };
       setMessages((m) => [...m, mine]);
       try {
         const result = await api.turn(ref, history, mine.text, goalsDone, immersion);
@@ -186,7 +190,11 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     }
   }, [hints, ref, history, report]);
 
-  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, clearError };
+  const playMine = useCallback((uri: string) => {
+    playRecording(uri);
+  }, []);
+
+  return { phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, playMine, clearError };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

@@ -2,7 +2,7 @@
 import { Platform } from 'react-native';
 
 import { clearToken, loadToken, saveToken } from './session';
-import type { Account, Catalog, Phrase, Review, SceneRef, SceneStart, Turn, TurnResult, Word } from './types';
+import type { Account, Catalog, Phrase, Review, SceneRef, SceneStart, SurvivalPhrase, Turn, TurnResult, Word } from './types';
 
 export const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8787').replace(/\/$/, '');
 const TIMEOUT_MS = 50_000;
@@ -98,6 +98,9 @@ export const api = {
 
   vocabulary: (group: string, language: string, country: string) =>
     post<{ words: Word[] }>('/v1/vocabulary', { group, language, country }).then((r) => r.words),
+
+  survival: (language: string, country: string) =>
+    post<{ phrases: SurvivalPhrase[] }>('/v1/survival', { language, country }).then((r) => r.phrases),
 
   /**
    * A line read by a natural voice, as MP3. `left` is how many such replies remain this month.

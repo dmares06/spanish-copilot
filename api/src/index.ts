@@ -32,7 +32,7 @@ import { fail } from './errors';
 import { privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { picturesFor } from './pictures';
-import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
+import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, SURVIVAL_ITEMS, survivalPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
 import { NO_NATURAL_VOICE, speak, VOICES } from './voices';
 
@@ -68,6 +68,7 @@ const TurnRequest = SceneRequest.extend({
   immersion: z.boolean().default(false), // no English in what the learner reads during the conversation
 });
 const VocabularyRequest = z.object({ group: z.string().max(40), language: z.string().max(8), country: z.string().max(4).default('') });
+const SurvivalRequest = z.object({ language: z.string().max(8), country: z.string().max(4).default('') });
 const SpeechRequest = z.object({
   text: z.string().trim().min(1).max(300), // a reply is a sentence or two
   language: z.string().max(8),
@@ -177,14 +178,14 @@ app.post('/v1/scenes/start', async (c) => {
   await claimScene(c.env, user, account);
   try {
     // Openings for catalog scenes are the same for everyone, so they are generated once and reused.
-    const key = scene.scenario && ['start', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
+    const key = scene.scenario && ['start2', scene.scenario.id, scene.language.code, scene.country.id, scene.level.id].join(':');
     if (key) {
       const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
       if (cached) return c.body(cached, 200, JSON_HEADERS);
     }
 
     await useTurn(c.env, user, account);
-    const data = parseObject(await complete(c.env, startPrompt(scene), [{ role: 'user', content: 'Begin.' }], 700)) ?? {};
+    const data = parseObject(await complete(c.env, startPrompt(scene), [{ role: 'user', content: 'Begin.' }], 850)) ?? {};
     const opening = asLine(data, 'opening');
     if (!opening) fail(502, "Couldn't set up the scene. Try again.");
 
@@ -193,6 +194,7 @@ app.post('/v1/scenes/start', async (c) => {
       gender: data.gender === 'male' ? 'male' : 'female', // picks a matching voice
       setting: text(data.setting, 300) || undefined, // only for scenes built from chosen words
       opening,
+      local_tips: strings(data.local_tips, 3),
       hints: phrases(data.hints, 3),
       phrases: phrases(data.phrases, 6),
     });
@@ -287,6 +289,33 @@ app.post('/v1/vocabulary', async (c) => {
   if (words.length < group.words.length * 0.8) fail(502, "Couldn't load these words. Try again.");
 
   const result = JSON.stringify({ words });
+  c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
+  return c.body(result, 200, JSON_HEADERS);
+});
+
+app.post('/v1/survival', async (c) => {
+  const req = await read(c.req.raw, SurvivalRequest);
+  const language = LANGUAGE_BY_CODE.get(req.language);
+  if (!language) fail(404, 'Unknown language.');
+  const country = language.countries.find((x) => x.id === req.country) ?? language.countries[0];
+
+  const key = ['survival', language.code, country.id].join(':');
+  const cached = await c.env.DB.prepare('select value from generated where key = ?').bind(key).first<string>('value');
+  if (cached) return c.body(cached, 200, JSON_HEADERS);
+
+  await useTurn(c.env, c.get('user'), c.get('account'));
+  const data = parseObject(await complete(c.env, survivalPrompt(language, country), [{ role: 'user', content: 'Begin.' }], 2200));
+  const items: unknown[] = Array.isArray(data?.phrases) ? data.phrases : [];
+  const byEntry = new Map(items.filter((i) => i && typeof i === 'object').map((i: any) => [text(i.en).toLowerCase(), i]));
+
+  const survival = SURVIVAL_ITEMS.flatMap((entry) => {
+    const item = byEntry.get(entry.en.toLowerCase());
+    const [phrase] = phrases([{ text: item?.text, translation: entry.en, romanization: item?.romanization }], 1);
+    return phrase ? [{ ...phrase, category: entry.category }] : [];
+  });
+  if (survival.length < SURVIVAL_ITEMS.length * 0.8) fail(502, "Couldn't load survival phrases. Try again.");
+
+  const result = JSON.stringify({ phrases: survival });
   c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into generated (key, value) values (?, ?)').bind(key, result).run());
   return c.body(result, 200, JSON_HEADERS);
 });

@@ -89,6 +89,7 @@ Respond with a single JSON object and nothing else:
   "gender": "female" or "male", matching that name,
   "opening": "your opening line in ${scene.language.name}",${roman}
   "translation": "natural English translation of the opening",
+  "local_tips": [exactly 2 short, practical local slang or cultural etiquette tips specific to ${scene.country.name} for this situation, in English (e.g. local wording, formality, or tipping)],
   "hints": [exactly 3 different things the learner could say in reply, each as ${phraseShape(scene)}],
   "phrases": [exactly 6 phrases the learner will find most useful in this situation, same shape]
 }`;
@@ -190,4 +191,42 @@ ${group.words.map((w, i) => `${i + 1}. ${w}`).join('\n')}
 
 Respond with a single JSON object and nothing else:
 {"words": [{"en": "the entry exactly as given", "text": "the ${language.name} word or expression",${roman} "example": "example sentence in ${language.name}", "example_translation": "what the example means in English"}, ... one object per entry, in the same order]}`;
+}
+
+export const SURVIVAL_ITEMS: { category: string; en: string }[] = [
+  { category: 'Essentials', en: 'Hello / Good day' },
+  { category: 'Essentials', en: 'Please' },
+  { category: 'Essentials', en: 'Thank you very much' },
+  { category: 'Essentials', en: 'Excuse me / Sorry' },
+  { category: 'Essentials', en: 'I am learning — could you speak slower?' },
+  { category: 'Getting around', en: 'Where is the bathroom?' },
+  { category: 'Getting around', en: 'Please take me to this address.' },
+  { category: 'Getting around', en: 'How do I get to the train or bus station?' },
+  { category: 'Getting around', en: 'How far is it on foot?' },
+  { category: 'Food & drink', en: 'A table for two, please.' },
+  { category: 'Food & drink', en: 'What do you recommend here?' },
+  { category: 'Food & drink', en: 'Still water, please.' },
+  { category: 'Food & drink', en: 'I have a food allergy.' },
+  { category: 'Food & drink', en: 'Could I have the bill, please?' },
+  { category: 'Money & shopping', en: 'How much does this cost?' },
+  { category: 'Money & shopping', en: 'Can I pay by card?' },
+  { category: 'Money & shopping', en: 'Just looking, thank you.' },
+  { category: 'Help', en: 'I need help, please.' },
+  { category: 'Help', en: 'Where is the nearest pharmacy?' },
+  { category: 'Help', en: 'Can you write it down for me?' },
+];
+
+/** Translates the 20 pocket survival phrases for a language and country. */
+export function survivalPrompt(language: Language, country: Country): string {
+  const roman = language.script !== 'latin' ? ' "romanization": "pronunciation in Latin letters",' : '';
+  const note = language.note ? ` ${language.note}` : '';
+  return `You are building an offline pocket survival phrase card for travelers in ${country.name} speaking ${language.name}.${note}
+
+Translate each English phrase below into the most natural, polite, everyday way a local in ${country.name} would say it.
+
+Phrases:
+${SURVIVAL_ITEMS.map((item, i) => `${i + 1}. ${item.en}`).join('\n')}
+
+Respond with a single JSON object and nothing else:
+{"phrases": [{"en": "the English phrase exactly as given", "text": "the ${language.name} phrase",${roman}}, ... one object per entry, in the same order]}`;
 }

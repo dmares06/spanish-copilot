@@ -43,7 +43,8 @@ export type SceneRef = {
   name: string;
 };
 
-export type SceneStart = { name: string; gender: 'female' | 'male'; setting?: string; opening: Phrase; hints: Phrase[]; phrases: Phrase[] };
+export type SceneStart = { name: string; gender: 'female' | 'male'; setting?: string; opening: Phrase; local_tips?: string[]; hints: Phrase[]; phrases: Phrase[] };
+export type SurvivalPhrase = Phrase & { category: string };
 export type TurnResult = { reply: Phrase; correction: string | null; goals_done: number[]; hints: Phrase[]; pictures: Picture[]; done: boolean };
 export type Review = {
   summary: string;

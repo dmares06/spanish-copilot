@@ -20,7 +20,7 @@ type Props = { session: SceneSession; language: Language; country: Country; leve
  * anything else is playing so it never records the app's own voice.
  */
 export function Conversation({ session, language, country, level }: Props) {
-  const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, listenCue, send, askForHints, speak, clearError } = session;
+  const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, listenCue, send, askForHints, speak, playMine, clearError } = session;
   const { handsFree, immersion } = useStore().state;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
@@ -29,18 +29,18 @@ export function Conversation({ session, language, country, level }: Props) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const heard = useCallback(
-    async (text: string) => {
+    async (text: string, audioUri?: string) => {
       if (!text) return setNote("Didn't catch that. Try again a little closer to the phone.");
       setNote(null);
       // If sending fails, keep the words so they can be re-sent from the keyboard.
-      if (await send(text)) return;
+      if (await send(text, audioUri)) return;
       setDraft(text);
       setTyping(true);
     },
     [send],
   );
   const paused = useCallback(() => setNote("Paused. Tap the microphone when you're ready."), []);
-  const voice = useVoiceInput(language.code, heard, setNote, handsFree ? { pauseMs: pauseFor(level.speech_rate), onNobody: paused } : null);
+  const voice = useVoiceInput(language.code, heard, setNote, handsFree ? { pauseMs: pauseFor(level.speech_rate), onNobody: paused } : null, true);
   const { start: listen, cancel: stopListening } = voice;
   const canListen = handsFree && !typing && !hintsOpen;
 
@@ -64,12 +64,17 @@ export function Conversation({ session, language, country, level }: Props) {
     setNote(null);
     if (voice.state === 'idle') return listen();
     const text = voice.state === 'recording' ? await voice.finish() : null;
-    if (text !== null) heard(text);
+    if (text !== null) heard(text, voice.lastUri.current ?? undefined);
   };
 
   const replay = async (text: string) => {
     await stopListening();
     speak(text);
+  };
+
+  const replayMine = async (uri: string) => {
+    await stopListening();
+    playMine(uri);
   };
 
   const type = () => {
@@ -119,7 +124,7 @@ export function Conversation({ session, language, country, level }: Props) {
 
       <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled">
         {messages.map((m) => (
-          <Bubble key={m.id} message={m} immersion={immersion} onReplay={() => replay(m.text)} />
+          <Bubble key={m.id} message={m} immersion={immersion} onReplay={() => replay(m.text)} onReplayMine={m.audioUri ? () => replayMine(m.audioUri!) : undefined} />
         ))}
         {busy && <ActivityIndicator color={color.muted} style={styles.thinking} />}
       </ScrollView>
@@ -175,13 +180,18 @@ export function Conversation({ session, language, country, level }: Props) {
   );
 }
 
-function Bubble({ message, immersion, onReplay }: { message: Message; immersion: boolean; onReplay: () => void }) {
+function Bubble({ message, immersion, onReplay, onReplayMine }: { message: Message; immersion: boolean; onReplay: () => void; onReplayMine?: () => void }) {
   const [showMeaning, setShowMeaning] = useState(false);
   if (message.role === 'user') {
     return (
       <View style={styles.mineWrap}>
         <View style={[styles.bubble, styles.mine]}>
           <Text style={[styles.bubbleText, { color: '#fff' }]}>{message.text}</Text>
+          {onReplayMine && (
+            <Pressable onPress={onReplayMine} hitSlop={10} style={styles.mineAction} accessibilityRole="button" accessibilityLabel="Play my voice">
+              <Text style={styles.mineActionText}>▶ My voice</Text>
+            </Pressable>
+          )}
         </View>
         {message.correction && (
           <View style={styles.correction}>
@@ -202,8 +212,8 @@ function Bubble({ message, immersion, onReplay }: { message: Message; immersion:
       {showMeaning && <Text style={styles.meaning}>{message.translation}</Text>}
       {message.pictures?.length ? <Pictures pictures={message.pictures} /> : null}
       <View style={styles.bubbleActions}>
-        <Pressable onPress={onReplay} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hear it again">
-          <Text style={styles.action}>🔊 Again</Text>
+        <Pressable onPress={onReplay} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hear native voice">
+          <Text style={styles.action}>🔊 Native</Text>
         </Pressable>
         {message.translation ? <Text style={styles.action}>{showMeaning ? 'Hide' : immersion ? 'Say it simpler' : 'Tap for meaning'}</Text> : null}
       </View>
@@ -286,6 +296,8 @@ const styles = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', backgroundColor: color.card, borderBottomLeftRadius: 6, ...shadow },
   mineWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '86%', gap: 6 },
   mine: { backgroundColor: color.brand, borderBottomRightRadius: 6, maxWidth: '100%' },
+  mineAction: { marginTop: 6, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.22)' },
+  mineActionText: { fontSize: 12.5, fontWeight: '800', color: '#fff' },
   bubbleText: { fontSize: 18, lineHeight: 25, color: color.ink, fontWeight: '600' },
   roman: { fontSize: 14, fontStyle: 'italic', color: color.muted, marginTop: 4 },
   meaning: { fontSize: 15, color: color.muted, marginTop: 6 },
