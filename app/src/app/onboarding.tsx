@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { APP_NAME, openPrivacy, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
 import { useStore } from '@/lib/store';
+import { dateInDays } from '@/lib/trip';
 import type { Language } from '@/lib/types';
 import { Body, Button, Card, H1, Links, Muted, Notice, Screen } from '@/ui/kit';
 import { color, space } from '@/ui/theme';
@@ -25,6 +26,7 @@ export default function Onboarding() {
   const [language, setLanguage] = useState<Language | null>(null);
   const [country, setCountry] = useState<string | null>(null);
   const [level, setLevel] = useState<string | null>(null);
+  const [tripChoice, setTripChoice] = useState<number | 'none' | null>(null);
 
   if (!catalog) {
     return (
@@ -34,8 +36,13 @@ export default function Onboarding() {
     );
   }
 
-  const finish = (chosen: string) => {
-    set({ language: language!.code, country: country!, level: chosen, onboarded: true });
+  const finish = (chosenLevel: string, chosenTrip: number | 'none' | null = tripChoice) => {
+    const selectedCountry = language!.countries.find((c) => c.id === country) ?? language!.countries[0];
+    const trip =
+      typeof chosenTrip === 'number'
+        ? { destination: selectedCountry.name, date: dateInDays(chosenTrip), language: language!.code, country: selectedCountry.id }
+        : state.trip;
+    set({ language: language!.code, country: country!, level: chosenLevel, onboarded: true, ...(typeof chosenTrip === 'number' ? { trip } : {}) });
     router.replace('/');
   };
   // People who already agreed are done once they pick a level.
@@ -47,16 +54,16 @@ export default function Onboarding() {
   };
 
   const back = () => {
-    if (level) setLevel(null);
+    if (tripChoice !== null) setTripChoice(null);
+    else if (level) setLevel(null);
     else if (country && language!.countries.length > 1) setCountry(null);
     else if (language) {
       setLanguage(null);
       setCountry(null);
-    }
-    else router.back();
+    } else router.back();
   };
 
-  const step = !language ? 0 : !country ? 1 : !level ? 2 : 3;
+  const step = !language ? 0 : !country ? 1 : !level ? 2 : tripChoice === null ? 3 : 4;
 
   return (
     <Screen>
@@ -110,6 +117,26 @@ export default function Onboarding() {
         )}
 
         {step === 3 && (
+          <>
+            <H1>When&apos;s your trip?</H1>
+            <Muted style={styles.sub}>We&apos;ll build a quick 10-scene crash course so you&apos;re ready before takeoff.</Muted>
+            <View style={{ gap: space.md }}>
+              {[
+                { label: '✈️ In 7 days', sub: 'Fastest crash course', value: 7 as const },
+                { label: '🗓️ In 14 days', sub: 'Two-week prep plan', value: 14 as const },
+                { label: '🌍 In 30 days', sub: 'Full 30-day trip prep', value: 30 as const },
+                { label: '💬 Just practicing', sub: 'No trip date yet', value: 'none' as const },
+              ].map((opt) => (
+                <Card key={opt.label} onPress={() => setTripChoice(opt.value)} label={opt.label}>
+                  <Body style={styles.bold}>{opt.label}</Body>
+                  <Muted>{opt.sub}</Muted>
+                </Card>
+              ))}
+            </View>
+          </>
+        )}
+
+        {step === 4 && (
           <>
             <H1>Before you start</H1>
             <Muted style={styles.sub}>{APP_NAME} uses AI to play the people you talk to.</Muted>

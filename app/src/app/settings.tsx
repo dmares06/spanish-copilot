@@ -9,6 +9,7 @@ import { useCatalog } from '@/lib/catalog';
 import { setDailyReminder } from '@/lib/reminders';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
+import { say, sayNaturally } from '@/lib/voice';
 import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Notice, Screen } from '@/ui/kit';
 import { space } from '@/ui/theme';
 
@@ -92,13 +93,25 @@ export default function Settings() {
         <Card style={styles.card}>
           <Label>Voice</Label>
           <View style={styles.chips}>
-            <Chip title="Match the person" selected={state.voice === 'auto'} onPress={() => set({ voice: 'auto' })} />
+            <Chip title="Auto (match character)" selected={state.voice === 'auto'} onPress={() => set({ voice: 'auto' })} />
             {catalog?.voices.map((v) => (
-              <Chip key={v.id} title={v.name} selected={state.voice === v.id} onPress={() => set({ voice: v.id })} />
+              <Chip
+                key={v.id}
+                title={`${v.gender === 'female' ? '♀' : '♂'} ${v.name}`}
+                selected={state.voice === v.id}
+                onPress={() => {
+                  set({ voice: v.id });
+                  if (practice?.language.natural_voice && account?.voice_left !== 0) {
+                    void sayNaturally(`Hi, I'm ${v.name}.`, v.id, practice.language.code, practice.country.locale, 1);
+                  } else if (practice) {
+                    say(`Hi, I'm ${v.name}.`, practice.country.locale, 1);
+                  }
+                }}
+              />
             ))}
             <Chip title="Phone voice" selected={state.voice === 'phone'} onPress={() => set({ voice: 'phone' })} />
           </View>
-          <Muted>{voiceStatus ?? 'Who you hear in conversations. "Match the person" picks a voice that fits whoever you are talking to.'}</Muted>
+          <Muted>{voiceStatus ?? 'Tap a female (♀) or male (♂) voice to select and preview it.'}</Muted>
         </Card>
 
         <Card style={styles.card}>

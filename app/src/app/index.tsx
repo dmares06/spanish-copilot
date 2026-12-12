@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useAccount } from '@/lib/account';
 import { useCatalog } from '@/lib/catalog';
@@ -9,7 +9,7 @@ import { usePractice } from '@/lib/selectors';
 import { sceneKey, useStore } from '@/lib/store';
 import { daysUntil, tripReadiness } from '@/lib/trip';
 import type { Category, Scenario } from '@/lib/types';
-import { Body, Button, Card, Chip, H1, H2, Label, Muted, Notice, ProgressBar, Screen, Stars } from '@/ui/kit';
+import { Body, Button, Card, H1, H2, Label, Muted, Notice, ProgressBar, Screen, Stars, tap } from '@/ui/kit';
 import { color, radius, space, tint, tintInk } from '@/ui/theme';
 
 const DIFFICULTY = ['', 'Easy', 'Medium', 'Hard'];
@@ -25,14 +25,27 @@ export default function Home() {
 
   const categories = useMemo(() => new Map<string, Category>(catalog?.categories.map((c) => [c.id, c])), [catalog]);
 
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, { total: number; done: number }>();
+    for (const s of catalog?.scenarios ?? []) {
+      const entry = counts.get(s.category) ?? { total: 0, done: 0 };
+      entry.total++;
+      if ((state.scenes[sceneKey(state.language, s.id)]?.plays ?? 0) > 0) entry.done++;
+      counts.set(s.category, entry);
+    }
+    return counts;
+  }, [catalog, state.scenes, state.language]);
+
+  const words = query.trim().toLowerCase();
+  const showingScenes = !!categoryId || !!words;
   const scenarios = useMemo(() => {
-    const words = query.trim().toLowerCase();
+    if (!showingScenes) return [];
     return (catalog?.scenarios ?? []).filter(
       (s) =>
         (!categoryId || s.category === categoryId) &&
         (!words || `${s.title} ${s.character} ${s.intro}`.toLowerCase().includes(words)),
     );
-  }, [catalog, query, categoryId]);
+  }, [catalog, showingScenes, categoryId, words]);
 
   if (!ready) return null;
   if (!state.onboarded) return <Redirect href="/onboarding" />;
@@ -53,191 +66,210 @@ export default function Home() {
   const readiness = tripReadiness(state.scenes, state.language);
   const tripDays = state.trip ? daysUntil(state.trip.date) : null;
 
-  // Quick-chat picks the next Trip Pack scene when a trip is active, otherwise the next unmastered scene at the learner's level.
   const levelDifficulty = Math.max(1, catalog.levels.findIndex((l) => l.id === state.level) + 1);
   const nextTripScene = state.trip && readiness.nextId ? catalog.scenarios.find((s) => s.id === readiness.nextId) : null;
   const upNext = catalog.scenarios.find((s) => s.difficulty === levelDifficulty && starsOf(s) < 2 && s.id !== daily.id);
   const quickScene = nextTripScene ?? upNext ?? daily;
+  const activeCategory = categoryId ? categories.get(categoryId) : null;
 
   const open = (id: string) => router.push({ pathname: '/scene/[id]', params: { id } });
   const openCustom = () => custom.trim() && router.push({ pathname: '/scene/[id]', params: { id: 'custom', custom: custom.trim() } });
 
-  const header = (
-    <View style={styles.header}>
-      <View style={styles.topBar}>
-        <Card style={styles.pill} onPress={() => router.push('/settings')} label="Settings: language, country and level">
-          <Text style={styles.pillText}>
-            {practice.country.flag} {practice.language.name} · {practice.level.name}
-          </Text>
-        </Card>
-        <View style={styles.pill} accessibilityLabel={`${streak} day streak`}>
-          <Text style={styles.pillText}>🔥 {streak}</Text>
-        </View>
-      </View>
-
-      {account && !account.pro && (
-        <Card style={styles.free} onPress={() => router.push('/upgrade')} label="Free plan. See plans">
-          <View style={{ flex: 1 }}>
-            <Body style={styles.bold}>{account.scenes_left ? 'Free plan · 1 conversation today' : "Today's free conversation is used"}</Body>
-            <Muted>{account.scenes_left ? 'Go further with natural voices and all-day practice.' : 'Come back tomorrow, or keep going now.'}</Muted>
-          </View>
-          <Text style={styles.freeAction}>See plans</Text>
-        </Card>
-      )}
-
-      {/* One-tap 2-minute quick chat */}
-      <Card style={styles.hero}>
-        <Label style={{ color: '#FFD9CF' }}>
-          {nextTripScene ? 'NEXT ON YOUR TRIP PLAN' : '2-MINUTE LOCAL CHAT'}
-        </Label>
-        <View style={styles.row}>
-          <Text style={styles.heroEmoji}>{quickScene.emoji}</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroTitle}>{quickScene.title}</Text>
-            <Text style={styles.heroSub} numberOfLines={2}>
-              {quickScene.intro}
-            </Text>
-          </View>
-        </View>
-        <Button title="Start 2-Min Local Chat" onPress={() => open(quickScene.id)} />
-      </Card>
-
-      {/* Trip Countdown */}
-      {state.trip ? (
-        <Card style={styles.tripCard} onPress={() => router.push('/trip')} label={`Trip to ${state.trip.destination}`}>
-          <View style={styles.row}>
-            <Text style={styles.tripEmoji}>✈️</Text>
-            <View style={{ flex: 1 }}>
-              <Body style={styles.bold}>
-                {state.trip.destination}
-                {tripDays !== null && tripDays > 0 ? ` in ${tripDays} ${tripDays === 1 ? 'day' : 'days'}` : tripDays === 0 ? ' · Today!' : ''}
-              </Body>
-              <Muted>
-                Trip Ready: {readiness.done}/{readiness.total} scenes ({Math.round(readiness.pct * 100)}%)
-              </Muted>
-            </View>
-            <Text style={styles.freeAction}>Plan →</Text>
-          </View>
-          <ProgressBar value={readiness.pct} />
-        </Card>
-      ) : (
-        <Card style={styles.tripPrompt} onPress={() => router.push('/trip')} label="Set a trip countdown">
-          <Text style={styles.tripEmoji}>✈️</Text>
-          <View style={{ flex: 1 }}>
-            <Body style={styles.bold}>Going somewhere soon?</Body>
-            <Muted>Set a Trip Countdown for a 10-scene local crash course.</Muted>
-          </View>
-          <Text style={styles.freeAction}>Set →</Text>
-        </Card>
-      )}
-
-      {/* Compact Quick Tools */}
-      <View style={styles.tools}>
-        <Card style={styles.toolCard} onPress={() => router.push('/survival')} label="Offline Pocket Survival Card">
-          <Text style={styles.toolEmoji}>🆘</Text>
-          <Body style={styles.toolTitle}>Survival</Body>
-          <Muted style={styles.toolSub}>Offline card</Muted>
-        </Card>
-        <Card style={styles.toolCard} onPress={() => router.push('/phrases')} label="Saved phrases">
-          <Text style={styles.toolEmoji}>⭐</Text>
-          <Body style={styles.toolTitle}>Phrases</Body>
-          <Muted style={styles.toolSub}>{due > 0 ? `${due} due` : 'Phrasebook'}</Muted>
-        </Card>
-        <Card style={styles.toolCard} onPress={() => router.push('/words')} label="The 1,000 most useful words">
-          <Text style={styles.toolEmoji}>📖</Text>
-          <Body style={styles.toolTitle}>1,000 Words</Body>
-          <Muted style={styles.toolSub}>Core bank</Muted>
-        </Card>
-      </View>
-
-      {/* Compact Rank & XP */}
-      <Card style={styles.rank}>
-        <View style={styles.row}>
-          <Text style={styles.rankEmoji}>{rank.emoji}</Text>
-          <View style={{ flex: 1 }}>
-            <Body style={styles.bold}>{rank.name}</Body>
-            <Muted>{next ? `${next.xp - state.xp} XP to ${next.name}` : 'Top rank. Respect.'}</Muted>
-          </View>
-          <Text style={styles.xp}>{state.xp} XP</Text>
-        </View>
-        <ProgressBar value={progress} />
-      </Card>
-
-      <Card style={{ gap: space.sm }}>
-        <H2>Got a real situation coming up?</H2>
-        <TextInput
-          value={custom}
-          onChangeText={setCustom}
-          placeholder="e.g. Returning a rental scooter with a scratch"
-          placeholderTextColor={color.muted}
-          maxLength={600}
-          style={styles.input}
-          returnKeyType="go"
-          onSubmitEditing={openCustom}
-          accessibilityLabel="Describe your own situation"
-        />
-        <Button title="Practice it" kind="secondary" disabled={!custom.trim()} onPress={openCustom} />
-      </Card>
-
-      <H1 style={{ marginTop: space.sm }}>All scenes</H1>
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder={`Search ${catalog.scenarios.length} scenes`}
-        placeholderTextColor={color.muted}
-        style={styles.input}
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-        accessibilityLabel="Search scenes"
-      />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.bleed}>
-        <Chip title="All" selected={!categoryId} onPress={() => setCategoryId(null)} />
-        {catalog.categories.map((c) => (
-          <Chip key={c.id} title={`${c.emoji} ${c.name}`} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
-        ))}
-      </ScrollView>
-    </View>
-  );
-
   return (
     <Screen>
-      <FlatList
-        data={scenarios}
-        keyExtractor={(s) => s.id}
-        ListHeaderComponent={header}
-        ListEmptyComponent={<Muted style={styles.empty}>No scenes match. Try another word, or describe your own above.</Muted>}
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps="handled"
-        initialNumToRender={12}
-        renderItem={({ item }) => {
-          const hue = categories.get(item.category)?.hue ?? 20;
-          return (
-            <Card style={styles.scene} onPress={() => open(item.id)} label={`${item.title}, ${DIFFICULTY[item.difficulty]}`}>
-              <View style={[styles.sceneIcon, { backgroundColor: tint(hue) }]}>
-                <Text style={styles.sceneEmoji}>{item.emoji}</Text>
-              </View>
+      <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        <View style={styles.topBar}>
+          <Card style={styles.pill} onPress={() => router.push('/settings')} label="Settings: language, country, voice and level">
+            <Text style={styles.pillText}>
+              {practice.country.flag} {practice.language.name} · {practice.level.name}
+            </Text>
+          </Card>
+          <View style={styles.pill} accessibilityLabel={`${streak} day streak`}>
+            <Text style={styles.pillText}>🔥 {streak}</Text>
+          </View>
+        </View>
+
+        {account && !account.pro && (
+          <Card style={styles.free} onPress={() => router.push('/upgrade')} label="Free plan. See plans">
+            <View style={{ flex: 1 }}>
+              <Body style={styles.bold}>{account.scenes_left ? 'Free plan · 1 conversation today' : "Today's free conversation is used"}</Body>
+              <Muted>{account.scenes_left ? 'Go further with natural voices and all-day practice.' : 'Come back tomorrow, or keep going now.'}</Muted>
+            </View>
+            <Text style={styles.freeAction}>See plans</Text>
+          </Card>
+        )}
+
+        {/* One-tap 2-minute quick chat */}
+        <Card style={styles.hero}>
+          <Label style={{ color: '#FFD9CF' }}>
+            {nextTripScene ? 'NEXT ON YOUR TRIP PLAN' : '2-MINUTE LOCAL CHAT'}
+          </Label>
+          <View style={styles.row}>
+            <Text style={styles.heroEmoji}>{quickScene.emoji}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.heroTitle}>{quickScene.title}</Text>
+              <Text style={styles.heroSub} numberOfLines={2}>
+                {quickScene.intro}
+              </Text>
+            </View>
+          </View>
+          <Button title="Start 2-Min Local Chat" onPress={() => open(quickScene.id)} />
+        </Card>
+
+        {/* Trip Countdown */}
+        {state.trip ? (
+          <Card style={styles.tripCard} onPress={() => router.push('/trip')} label={`Trip to ${state.trip.destination}`}>
+            <View style={styles.row}>
+              <Text style={styles.tripEmoji}>✈️</Text>
               <View style={{ flex: 1 }}>
-                <Body style={styles.bold} numberOfLines={1}>
-                  {item.title}
+                <Body style={styles.bold}>
+                  {state.trip.destination}
+                  {tripDays !== null && tripDays > 0 ? ` in ${tripDays} ${tripDays === 1 ? 'day' : 'days'}` : tripDays === 0 ? ' · Today!' : ''}
                 </Body>
-                <Muted numberOfLines={1}>{item.character}</Muted>
+                <Muted>
+                  Trip Ready: {readiness.done}/{readiness.total} scenes ({Math.round(readiness.pct * 100)}%)
+                </Muted>
               </View>
-              <View style={styles.sceneMeta}>
-                <Stars count={starsOf(item)} />
-                <Text style={[styles.difficulty, { color: tintInk(hue) }]}>{DIFFICULTY[item.difficulty]}</Text>
-              </View>
-            </Card>
-          );
-        }}
-      />
+              <Text style={styles.freeAction}>Plan →</Text>
+            </View>
+            <ProgressBar value={readiness.pct} />
+          </Card>
+        ) : (
+          <Card style={styles.tripPrompt} onPress={() => router.push('/trip')} label="Set a trip countdown">
+            <Text style={styles.tripEmoji}>✈️</Text>
+            <View style={{ flex: 1 }}>
+              <Body style={styles.bold}>Going somewhere soon?</Body>
+              <Muted>Set a Trip Countdown for a 10-scene local crash course.</Muted>
+            </View>
+            <Text style={styles.freeAction}>Set →</Text>
+          </Card>
+        )}
+
+        {/* Compact Quick Tools */}
+        <View style={styles.tools}>
+          <Card style={styles.toolCard} onPress={() => router.push('/survival')} label="Offline Pocket Survival Card">
+            <Text style={styles.toolEmoji}>🆘</Text>
+            <Body style={styles.toolTitle}>Survival</Body>
+            <Muted style={styles.toolSub}>Offline card</Muted>
+          </Card>
+          <Card style={styles.toolCard} onPress={() => router.push('/phrases')} label="Saved phrases">
+            <Text style={styles.toolEmoji}>⭐</Text>
+            <Body style={styles.toolTitle}>Phrases</Body>
+            <Muted style={styles.toolSub}>{due > 0 ? `${due} due` : 'Phrasebook'}</Muted>
+          </Card>
+          <Card style={styles.toolCard} onPress={() => router.push('/words')} label="The 1,000 most useful words">
+            <Text style={styles.toolEmoji}>📖</Text>
+            <Body style={styles.toolTitle}>1,000 Words</Body>
+            <Muted style={styles.toolSub}>Core bank</Muted>
+          </Card>
+        </View>
+
+        {/* Browse by Category Grid (or filtered scenes) */}
+        <View style={styles.sectionHead}>
+          <H1>{activeCategory ? `${activeCategory.emoji} ${activeCategory.name}` : 'Pick a situation'}</H1>
+          {activeCategory && (
+            <Pressable onPress={() => (tap(), setCategoryId(null))} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.freeAction}>‹ All categories</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={`Search ${catalog.scenarios.length} local situations…`}
+          placeholderTextColor={color.muted}
+          style={styles.input}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+          accessibilityLabel="Search scenes"
+        />
+
+        {!showingScenes ? (
+          <View style={styles.catGrid}>
+            {catalog.categories.map((c) => {
+              const stat = categoryCounts.get(c.id) ?? { total: 0, done: 0 };
+              return (
+                <Card
+                  key={c.id}
+                  style={[styles.catCard, { backgroundColor: tint(c.hue, 95) }]}
+                  onPress={() => setCategoryId(c.id)}
+                  label={`${c.name}, ${stat.total} scenes`}>
+                  <Text style={styles.catEmoji}>{c.emoji}</Text>
+                  <Body style={styles.bold} numberOfLines={1}>
+                    {c.name}
+                  </Body>
+                  <Text style={[styles.catMeta, { color: tintInk(c.hue) }]}>
+                    {stat.done > 0 ? `${stat.done}/${stat.total} done` : `${stat.total} scenes`}
+                  </Text>
+                </Card>
+              );
+            })}
+          </View>
+        ) : scenarios.length === 0 ? (
+          <Muted style={styles.empty}>No scenes match. Try another word, or describe your own below.</Muted>
+        ) : (
+          <View style={styles.sceneList}>
+            {scenarios.map((item) => {
+              const hue = categories.get(item.category)?.hue ?? 20;
+              return (
+                <Card key={item.id} style={styles.scene} onPress={() => open(item.id)} label={`${item.title}, ${DIFFICULTY[item.difficulty]}`}>
+                  <View style={[styles.sceneIcon, { backgroundColor: tint(hue) }]}>
+                    <Text style={styles.sceneEmoji}>{item.emoji}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Body style={styles.bold} numberOfLines={1}>
+                      {item.title}
+                    </Body>
+                    <Muted numberOfLines={1}>{item.character}</Muted>
+                  </View>
+                  <View style={styles.sceneMeta}>
+                    <Stars count={starsOf(item)} />
+                    <Text style={[styles.difficulty, { color: tintInk(hue) }]}>{DIFFICULTY[item.difficulty]}</Text>
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
+        )}
+
+        {/* Custom Situation */}
+        <Card style={{ gap: space.sm, marginTop: space.sm }}>
+          <H2>Got a specific situation coming up?</H2>
+          <TextInput
+            value={custom}
+            onChangeText={setCustom}
+            placeholder="e.g. Returning a rental scooter with a scratch"
+            placeholderTextColor={color.muted}
+            maxLength={600}
+            style={styles.input}
+            returnKeyType="go"
+            onSubmitEditing={openCustom}
+            accessibilityLabel="Describe your own situation"
+          />
+          <Button title="Practice it" kind="secondary" disabled={!custom.trim()} onPress={openCustom} />
+        </Card>
+
+        {/* Compact Rank & XP */}
+        <Card style={styles.rank}>
+          <View style={styles.row}>
+            <Text style={styles.rankEmoji}>{rank.emoji}</Text>
+            <View style={{ flex: 1 }}>
+              <Body style={styles.bold}>{rank.name}</Body>
+              <Muted>{next ? `${next.xp - state.xp} XP to ${next.name}` : 'Top rank. Respect.'}</Muted>
+            </View>
+            <Text style={styles.xp}>{state.xp} XP</Text>
+          </View>
+          <ProgressBar value={progress} />
+        </Card>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   center: { justifyContent: 'center', padding: space.xl },
-  list: { padding: space.lg, paddingBottom: space.xxl, gap: space.sm },
-  header: { gap: space.md, marginBottom: space.xs },
+  list: { padding: space.lg, paddingBottom: space.xxl, gap: space.md },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pill: { paddingVertical: space.sm, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, shadowOpacity: 0, elevation: 0 },
   pillText: { fontSize: 15, fontWeight: '800', color: color.ink },
@@ -256,13 +288,17 @@ const styles = StyleSheet.create({
   toolEmoji: { fontSize: 26, marginBottom: 2 },
   toolTitle: { fontSize: 14, fontWeight: '800', textAlign: 'center' },
   toolSub: { fontSize: 12, textAlign: 'center' },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: space.xs },
+  catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  catCard: { width: '48.5%', flexGrow: 1, paddingVertical: space.md, paddingHorizontal: space.md, gap: 3, shadowOpacity: 0, elevation: 0 },
+  catEmoji: { fontSize: 28, marginBottom: 2 },
+  catMeta: { fontSize: 12.5, fontWeight: '700' },
+  sceneList: { gap: space.sm },
   rank: { gap: space.sm },
   rankEmoji: { fontSize: 30 },
   xp: { fontSize: 16, fontWeight: '800', color: color.brand },
   bold: { fontWeight: '800' },
   input: { height: 50, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, fontSize: 16, color: color.ink },
-  chips: { gap: space.sm, paddingHorizontal: space.lg },
-  bleed: { marginHorizontal: -space.lg },
   empty: { textAlign: 'center', padding: space.xl },
   scene: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.md },
   sceneIcon: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },

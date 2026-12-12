@@ -10,7 +10,7 @@ import { color, radius, space } from '@/ui/theme';
 
 const BENEFITS = [
   ['💬', 'Practice all day', 'Not just one conversation a day.'],
-  ['🎙️', 'Natural voices', 'About 60 lifelike conversations a month.'],
+  ['🎙️', 'Natural voices', 'About 35 lifelike conversations a month.'],
   ['✈️', 'Ready for the trip', 'Every scene, plus your own situations.'],
 ];
 
