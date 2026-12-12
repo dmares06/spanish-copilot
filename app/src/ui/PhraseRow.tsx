@@ -1,8 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useAccount } from '@/lib/account';
+import { useCatalog } from '@/lib/catalog';
+import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import type { Phrase } from '@/lib/types';
-import { say } from '@/lib/voice';
+import { chooseVoice, say, sayNaturally } from '@/lib/voice';
 
 import { IconButton } from './kit';
 import { color, radius, space } from './theme';
@@ -20,7 +23,16 @@ type Props = {
 /** A phrase with its meaning, a button to hear it, and a button to keep it for review. */
 export function PhraseRow({ phrase, locale, rate, example, selected, onSelect, hideMeaning }: Props) {
   const { state, savePhrase, removePhrase } = useStore();
+  const { catalog } = useCatalog();
+  const { account, setVoiceLeft } = useAccount();
+  const practice = usePractice();
   const saved = state.phrases.some((p) => p.language === state.language && p.text === phrase.text);
+
+  const hear = () => {
+    const voice = practice?.language.natural_voice ? chooseVoice(state.voice, undefined, catalog?.voices ?? []) : null;
+    if (!voice || account?.voice_left === 0 || !practice) return say(phrase.text, locale, rate);
+    sayNaturally(phrase.text, voice, practice.language.code, locale, rate).then((left) => left !== null && setVoiceLeft(left));
+  };
 
   return (
     <View style={[styles.row, selected && styles.selected]}>
@@ -39,7 +51,7 @@ export function PhraseRow({ phrase, locale, rate, example, selected, onSelect, h
         {hideMeaning ? null : <Text style={styles.meaning}>{phrase.translation}</Text>}
         {example ? <Text style={styles.example}>{example}</Text> : null}
       </Pressable>
-      <IconButton icon="🔊" label={`Hear: ${hideMeaning ? phrase.text : phrase.translation}`} onPress={() => say(phrase.text, locale, rate)} />
+      <IconButton icon="🔊" label={`Hear: ${hideMeaning ? phrase.text : phrase.translation}`} onPress={hear} />
       <IconButton
         icon={saved ? '★' : '☆'}
         label={saved ? 'Remove from saved phrases' : 'Save phrase'}

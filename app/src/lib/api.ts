@@ -1,4 +1,5 @@
 /** The only place the app talks to its API. */
+import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 
 import { clearToken, loadToken, saveToken } from './session';
@@ -32,7 +33,7 @@ function startSession(previous?: string | null): Promise<string> {
 const sessionToken = async () => (await loadToken()) ?? startSession();
 
 /** Sends a request and returns the response if it succeeded. */
-async function open(path: string, init: RequestInit, token?: string, timeout = TIMEOUT_MS): Promise<Response> {
+async function open(path: string, init: RequestInit, token?: string, timeout = TIMEOUT_MS, binary = false): Promise<Response> {
   const headers = new Headers(init.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
@@ -40,7 +41,8 @@ async function open(path: string, init: RequestInit, token?: string, timeout = T
   const timer = setTimeout(() => controller.abort(), timeout);
   let response: Response;
   try {
-    response = await fetch(BASE_URL + path, { ...init, headers, signal: controller.signal });
+    const fetcher = binary ? (expoFetch as unknown as typeof fetch) : fetch;
+    response = await fetcher(BASE_URL + path, { ...init, headers, signal: controller.signal });
   } catch {
     throw new ApiError("Can't connect. Check your internet and try again.", 0);
   } finally {
@@ -54,12 +56,12 @@ async function open(path: string, init: RequestInit, token?: string, timeout = T
 const send = async <T>(path: string, init: RequestInit, token?: string) => (await (await open(path, init, token)).json()) as T;
 
 /** A request on behalf of the learner. If the session has expired, renews it and retries once. */
-async function request(path: string, init: RequestInit = {}, timeout?: number): Promise<Response> {
+async function request(path: string, init: RequestInit = {}, timeout?: number, binary = false): Promise<Response> {
   try {
-    return await open(path, init, await sessionToken(), timeout);
+    return await open(path, init, await sessionToken(), timeout, binary);
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
-    return open(path, init, await startSession(await loadToken()), timeout);
+    return open(path, init, await startSession(await loadToken()), timeout, binary);
   }
 }
 
@@ -107,7 +109,7 @@ export const api = {
    * Fails fast: the caller falls back to the phone's own voice.
    */
   async speech(text: string, language: string, voice: string, speed: number): Promise<{ audio: ArrayBuffer; left: number | null }> {
-    const response = await request('/v1/speech', asJson({ text, language, voice, speed }), SPEECH_TIMEOUT_MS);
+    const response = await request('/v1/speech', asJson({ text, language, voice, speed }), SPEECH_TIMEOUT_MS, true);
     const left = Number(response.headers.get('X-Voice-Left') ?? NaN);
     return { audio: await response.arrayBuffer(), left: Number.isFinite(left) ? left : null };
   },
@@ -121,7 +123,7 @@ export const api = {
       form.append('audio', blob, 'speech.webm');
     } else {
       // React Native's FormData uploads a local file from this descriptor.
-      form.append('audio', { uri, name: 'speech.m4a', type: 'audio/m4a' } as unknown as Blob);
+      form.append('audio', { uri, name: 'speech.m4a', type: 'audio/mp4' } as unknown as Blob);
     }
     const response = await request('/v1/transcribe', { method: 'POST', body: form });
     return ((await response.json()) as { text: string }).text;

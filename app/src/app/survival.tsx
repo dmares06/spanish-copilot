@@ -3,11 +3,13 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useAccount } from '@/lib/account';
 import { api } from '@/lib/api';
+import { useCatalog } from '@/lib/catalog';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import type { SurvivalPhrase } from '@/lib/types';
-import { say, stopSpeaking } from '@/lib/voice';
+import { chooseVoice, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 import { Body, Button, Card, Chip, H2, IconButton, Label, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -16,6 +18,8 @@ const cacheKey = (language: string, country: string) => `localspeak.survival.v1:
 /** Offline pocket survival card: 20 essential local phrases with device audio and giant "Show to a local" mode. */
 export default function Survival() {
   const practice = usePractice();
+  const { catalog } = useCatalog();
+  const { account, setVoiceLeft } = useAccount();
   const { state, savePhrase, removePhrase } = useStore();
   const [items, setItems] = useState<SurvivalPhrase[] | null>(null);
   const [offlineReady, setOfflineReady] = useState(false);
@@ -95,6 +99,14 @@ export default function Survival() {
 
   const isSaved = (text: string) => state.phrases.some((p) => p.language === state.language && p.text === text);
 
+  const speakPhrase = (text: string) => {
+    const voice = practice.language.natural_voice ? chooseVoice(state.voice, undefined, catalog?.voices ?? []) : null;
+    if (!voice || account?.voice_left === 0) return say(text, practice.country.locale, practice.level.speech_rate);
+    sayNaturally(text, voice, practice.language.code, practice.country.locale, practice.level.speech_rate).then(
+      (left) => left !== null && setVoiceLeft(left),
+    );
+  };
+
   return (
     <Screen>
       <View style={styles.bar}>
@@ -140,7 +152,7 @@ export default function Survival() {
                 <Muted>{p.translation}</Muted>
                 <View style={styles.actions}>
                   <Pressable
-                    onPress={() => (tap(), say(p.text, practice.country.locale, practice.level.speech_rate))}
+                    onPress={() => (tap(), speakPhrase(p.text))}
                     style={styles.pillBtn}
                     accessibilityRole="button"
                     accessibilityLabel={`Play ${p.text}`}>
@@ -181,7 +193,7 @@ export default function Survival() {
               <Text style={styles.bigEnglish}>{showing.translation}</Text>
             </View>
             <View style={styles.bigFooter}>
-              <Button title="🔊 Speak aloud" onPress={() => say(showing.text, practice.country.locale, practice.level.speech_rate)} />
+              <Button title="🔊 Speak aloud" onPress={() => speakPhrase(showing.text)} />
               <Button title="Done" kind="secondary" onPress={() => setShowing(null)} />
             </View>
           </View>
