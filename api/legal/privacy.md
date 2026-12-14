@@ -13,7 +13,8 @@ Effective {{DATE}}
 - **A random identifier for your install.** It lets usage limits and purchases apply to you. It is not linked to your name, email address, advertising identifier or contacts.
 - **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically.
 - **Purchases.** If you buy a plan, Apple processes the payment. We receive which product was bought and when, linked to the random identifier. We never see your card or Apple account details.
-- **Your progress.** Language, level, points, streak, stars and saved phrases stay on your device only.
+- **Your progress.** Personal streaks, saved phrases, practice goals and listening cards stay on your device. Pronunciation practice sends a selected word to the AI service for a tip and speech to the transcription service.
+- **Optional travel buddy.** If you pair, we link two random installation IDs and keep the latest practice day for each, the latest shared day and the shared streak until either person disconnects or deletes their data. Your buddy sees daily practice status and your shared count. No itinerary, speech or messages are shared with them. Anyone with an unused invite code can join. We store a hash of the code. It expires after 24 hours and is cleared when used, cancelled or during cleanup.
 
 We do not collect your name, email address, location, contacts or photos. There are no ads and no tracking across other apps or websites. We do not sell personal data.
 

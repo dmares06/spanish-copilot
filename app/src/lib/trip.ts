@@ -42,7 +42,7 @@ export function tripPace(days: number | null, remaining: number): string {
   return count === 1 ? 'Aim for one scene a day.' : 'Aim for ' + count + ' scenes a day.';
 }
 
-export type Attempt = { stars: number; plays: number; independent?: boolean };
+export type Attempt = { focus?: number; stars: number; plays: number; independent?: boolean };
 
 export function practiceStatus(record?: Attempt) {
   if (!record?.plays) return 'Not practiced';
@@ -65,6 +65,8 @@ export function tripReadiness(
   const done = total - unfinished.length;
   // Revisit partial attempts, but offer a fresh scene after repeated misses.
   const priority = (id: string) => {
+    // A specific missed goal gets one extra focused retry before switching activities.
+    if (record(id)?.focus !== undefined && record(id).plays < 3) return -1;
     const plays = record(id)?.plays ?? 0;
     return plays === 0 ? 1 : plays === 1 ? 0 : plays;
   };

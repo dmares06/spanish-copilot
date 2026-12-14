@@ -1,33 +1,25 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAccount } from '@/lib/account';
 import { api } from '@/lib/api';
 import { APP_NAME, APP_VERSION, openPrivacy, openSubscriptions, openSupport, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
+import { dayKey } from '@/lib/progress';
 import { setDailyReminder } from '@/lib/reminders';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import { say, sayNaturally } from '@/lib/voice';
-import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Notice, Screen } from '@/ui/kit';
+import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Screen } from '@/ui/kit';
+import { ReminderPicker } from '@/ui/ReminderPicker';
 import { space } from '@/ui/theme';
-
-const REMINDER_HOURS = [8, 12, 18, 20];
-const hourLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
 
 export default function Settings() {
   const { state, set, reset } = useStore();
   const practice = usePractice();
   const { catalog } = useCatalog();
   const { account, refresh } = useAccount();
-  const [note, setNote] = useState<string | null>(null);
 
-  const remind = async (hour: number | null) => {
-    const ok = await setDailyReminder(hour);
-    if (ok) set({ reminderHour: hour });
-    else setNote(`Notifications are turned off for ${APP_NAME}. Turn them on in your phone settings.`);
-  };
 
   /** What to say about the natural voice. Nothing until the learner is close to this month's allowance. */
   const voiceNote = () => {
@@ -45,7 +37,7 @@ export default function Settings() {
   };
 
   const eraseEverything = async () => {
-    await setDailyReminder(null);
+    await setDailyReminder(null, dayKey()).catch(() => {});
     await api.deleteAccount();
     await reset();
     refresh();
@@ -69,7 +61,6 @@ export default function Settings() {
         <H1>Settings</H1>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {note && <Notice text={note} />}
 
         <Card style={styles.card} onPress={() => router.push('/practice')} label="Change language, place, or how we talk to you">
           <Label>Practicing</Label>
@@ -138,17 +129,7 @@ export default function Settings() {
           </Muted>
         </Card>
 
-        {Platform.OS !== 'web' && (
-          <Card style={styles.card}>
-            <Label>Daily reminder</Label>
-            <View style={styles.chips}>
-              <Chip title="Off" selected={state.reminderHour === null} onPress={() => remind(null)} />
-              {REMINDER_HOURS.map((h) => (
-                <Chip key={h} title={hourLabel(h)} selected={state.reminderHour === h} onPress={() => remind(h)} />
-              ))}
-            </View>
-          </Card>
-        )}
+        <ReminderPicker />
 
         <Card style={styles.card}>
           <Label>Your data</Label>

@@ -46,6 +46,14 @@ test('a missed scene comes back for practice without blocking new scenes', () =>
   assert.equal(tripReadiness(scenes, 'es', ['hotel']).nextId, null);
 });
 
+test('a missed goal earns a focused retry before rotating to new scenes', () => {
+  const hotel = { plays: 2, stars: 1, focus: 0 };
+  const next = () => tripReadiness({ 'plan:hotel': hotel }, 'plan', ['taxi', 'hotel']).nextId;
+  assert.equal(next(), 'hotel');
+  hotel.plays++;
+  assert.equal(next(), 'taxi');
+});
+
 test('pace adapts to progress and departure', () => {
   assert.equal(daysUntil('2026-02-29'), null);
   assert.match(tripPace(7, 10), /2 scenes a day/);

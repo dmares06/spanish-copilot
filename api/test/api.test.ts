@@ -3,6 +3,7 @@ import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import worker from '../src/index';
+import { buddy } from '../src/buddies';
 
 const SCENE = { scenario_id: 'pharmacy', language: 'es', country: 'CR', level: 'beginner' };
 const PHRASE = { text: 'Hola', translation: 'Hello' };
@@ -29,7 +30,7 @@ let sttLanguages: (string | null)[] = [];
 beforeEach(async () => {
   reply = {};
   modelCalls = [];
-  await env.DB.exec('delete from usage; delete from generated; delete from voice_usage; delete from accounts; delete from purchases;');
+  await env.DB.exec('delete from buddy_links; delete from usage; delete from generated; delete from voice_usage; delete from accounts; delete from purchases;');
   voiceCalls = [];
   voiceStatus = 200;
   subscriber = {};
@@ -706,5 +707,55 @@ describe('plans', () => {
     // Usage counters stay, so deleting is not a way to reset one's limits.
     expect(await env.DB.prepare('select replies from voice_usage where user_id = ?').bind(user).first('replies')).toBe(1);
     expect(await env.DB.prepare("select user_id from purchases where id = 'top-9'").first('user_id')).toBe(''); // kept, detached
+  });
+});
+
+describe('travel buddies and pronunciation', () => {
+  it('requires authenticated single-use invitations and isolates partner data', async () => {
+    const a = await session(), b = await session(), outsider = await session();
+    const send = (token: string | null, action: string, code?: string) => post('/v1/buddy', { action, code }, token);
+    expect((await send(null, 'invite')).status).toBe(401);
+    const first = await (await send(a, 'invite')).json() as any;
+    const { invite } = await (await send(a, 'invite')).json() as any;
+    expect((await send(a, 'join', invite)).status).toBe(409);
+    expect((await send(b, 'join', first.invite)).status).toBe(409);
+    expect((await send(b, 'join', invite)).status).toBe(200);
+    expect((await send(outsider, 'join', invite)).status).toBe(409);
+    expect((await send(b, 'invite')).status).toBe(409);
+    expect(await (await send(outsider, 'status')).json()).toEqual({ status: 'none' });
+    expect((await post('/v1/buddy', { action: 'practice', user: a }, outsider)).status).toBe(422);
+    await send(a, 'practice');
+    expect(await (await send(b, 'status')).json()).toEqual({ status: 'paired', mine: false, theirs: true, streak: 0 });
+    await send(b, 'practice');
+    expect(await (await send(b, 'practice')).json()).toEqual({ status: 'paired', mine: true, theirs: true, streak: 1 });
+    await call('/v1/account', { method: 'DELETE', token: a });
+    expect(await (await send(b, 'status')).json()).toEqual({ status: 'none' });
+  });
+
+  it('rejects expired invites, counts consecutive UTC days and allows either person to leave', async () => {
+    const day = 86400000;
+    const run = (user: string, action: string, n: number, code = '') => buddy(env.DB, user, action, code, n * day);
+    const old = await run('a','invite',1);
+    await expect(run('b','join',2, old.invite)).rejects.toThrow();
+    const next = await run('a','invite',2);
+    await run('b','join',2,next.invite);
+    for (const n of [2,3,5]) {
+      await run('a','practice',n);
+      expect((await run('b','practice',n)).streak).toBe(n === 3 ? 2 : 1);
+    }
+    await run('b','leave',5);
+    expect((await run('a','status',5)).status).toBe('none');
+  });
+
+  it('only tutors single words in supported destinations', async () => {
+    const token = await session();
+    const input = { language: 'es', country: 'MX', word: 'estación' };
+    expect((await post('/v1/pronunciation', input, null)).status).toBe(401);
+    for (const changes of [{word:'bad input'}, {country:'JP'}, {word:'x'.repeat(61)}]) {
+      expect((await post('/v1/pronunciation', {...input, ...changes}, token)).status).toBe(422);
+    }
+    expect(modelCalls).toHaveLength(0);
+    reply = {tip:'Stress the final syllable.'};
+    expect(await (await post('/v1/pronunciation',input,token)).json()).toEqual(reply);
   });
 });

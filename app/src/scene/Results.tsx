@@ -1,10 +1,15 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Animated, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { APP_NAME } from '@/lib/app';
+import { useCatalog } from '@/lib/catalog';
+import { XP } from '@/lib/progress';
+import { useStore } from '@/lib/store';
+import { tripReadiness } from '@/lib/trip';
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
+import { Pip } from '@/ui/Pip';
 import { PhraseRow } from '@/ui/PhraseRow';
 import { Quiz } from '@/ui/Quiz';
 import { color, space } from '@/ui/theme';
@@ -17,6 +22,8 @@ const HEADLINE = ['Good start', 'Nice work', 'Well done!', 'Nailed it!'];
 type Props = { session: SceneSession; title: string; languageName: string; country: Country; level: Level };
 
 export function Results({ session, title, languageName, country, level }: Props) {
+  const { state } = useStore();
+  const { catalog } = useCatalog();
   const { outcome, review, start, goals, goalsDone, error, begin } = session;
   const [quizzing, setQuizzing] = useState(false);
   // The quiz draws on the phrases this scene taught: the cheat sheet plus the coach's picks.
@@ -30,6 +37,8 @@ export function Results({ session, title, languageName, country, level }: Props)
   }, [pop]);
   if (!outcome) return null;
 
+  const plan = state.trip && tripReadiness(state.scenes, state.trip.planId ?? state.language, state.trip.ids);
+  const next = catalog?.scenarios.find(s => s.id === plan?.nextId);
   const missed = goals.findIndex((_, i) => !goalsDone.includes(i + 1));
   const share = () => {
     const stars = '★'.repeat(outcome.stars) + '☆'.repeat(3 - outcome.stars);
@@ -53,8 +62,21 @@ export function Results({ session, title, languageName, country, level }: Props)
             <Muted>Try two turns without hints or translations. You can replay the audio as often as you need.</Muted>
           )}
           <Text style={styles.xp}>+{outcome.xp} XP</Text>
+          {outcome.isDaily && <Body>Daily bonus included · +{XP.daily} XP</Body>}
           {outcome.stars > 0 && <Button title="Share" kind="ghost" onPress={share} style={styles.share} />}
         </Animated.View>
+
+        {session.tripScene && plan && (
+          <Card style={styles.card}>
+            <Label>{plan.done} of {plan.total} ready · {state.streak.count}-day streak</Label>
+            <Body style={styles.bold}>{next ? 'Up next · ' + next.title : 'You handled every conversation independently.'}</Body>
+            <Pip happy={outcome.independent} message={missed >= 0 ? 'Next time, focus on one thing. ' + goals[missed] + '.'
+              : outcome.independent ? 'You did that on your own! Tomorrow, try a quick listening round.'
+              : 'You met every goal. Try answering twice without opening hints.'} />
+            {Platform.OS !== 'web' && state.reminderHour === null &&
+              <Button title="Choose a reminder time" kind="ghost" onPress={() => router.push('/progress')} />}
+          </Card>
+        )}
 
         {goals.length > 0 && (
           <Card style={styles.card}>
@@ -70,7 +92,7 @@ export function Results({ session, title, languageName, country, level }: Props)
           </Card>
         )}
 
-        {missed >= 0 && (
+        {missed >= 0 && !session.tripScene && (
           <Card style={styles.card}>
             <Label>Focus on this next time</Label>
             <Body>{goals[missed]}</Body>
