@@ -40,5 +40,10 @@
     "lint": "eslint .",
     "test": "node --test src/lib/*.test.ts"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.12"
+    }
+  }
 }

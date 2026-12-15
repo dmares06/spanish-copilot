@@ -2,15 +2,17 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { repeatedMiss, wordsOf } from '@/lib/pronunciation';
 import { useStore } from '@/lib/store';
 import { pauseFor } from '@/lib/turnTaking';
 import type { Country, Language, Level, Picture } from '@/lib/types';
-import { say, useVoiceInput } from '@/lib/voice';
+import { say, stopSpeaking, useVoiceInput } from '@/lib/voice';
 import { H2, IconButton, Muted, Notice, tap } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
 import { color, radius, shadow, space } from '@/ui/theme';
 
 import type { Message, SceneSession } from './useScene';
+import { WordCoach } from './WordCoach';
 
 type Props = { session: SceneSession; language: Language; country: Country; level: Level };
 
@@ -22,6 +24,11 @@ type Props = { session: SceneSession; language: Language; country: Country; leve
 export function Conversation({ session, language, country, level }: Props) {
   const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, listenCue, send, askForHints, speak, playMine, clearError } = session;
   const { handsFree, immersion } = useStore().state;
+  const [coaching, setCoaching] = useState(false);
+  const [spoken, setSpoken] = useState<string[]>([]);
+  const words = [...new Set([...(session.start?.phrases ?? []), ...hints, ...messages.filter(m => m.role === 'assistant').slice(-1)]
+    .flatMap(p => wordsOf(p.text)))].slice(0, 40);
+  const suggested = repeatedMiss(spoken, words);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [hintsOpen, setHintsOpen] = useState(false);
@@ -32,6 +39,7 @@ export function Conversation({ session, language, country, level }: Props) {
     async (text: string, audioUri?: string) => {
       if (!text) return setNote("Didn't catch that. Try again a little closer to the phone.");
       setNote(null);
+      setSpoken(previous => [...previous.slice(-1), text]);
       // If sending fails, keep the words so they can be re-sent from the keyboard.
       if (await send(text, audioUri)) return;
       setDraft(text);
@@ -42,7 +50,19 @@ export function Conversation({ session, language, country, level }: Props) {
   const paused = useCallback(() => setNote("Paused. Tap the microphone when you're ready."), []);
   const voice = useVoiceInput(language.code, heard, setNote, handsFree ? { pauseMs: pauseFor(level.speech_rate), onNobody: paused } : null, true);
   const { start: listen, cancel: stopListening } = voice;
-  const canListen = handsFree && !typing && !hintsOpen;
+  const canListen = handsFree && !typing && !hintsOpen && !coaching;
+  const openCoach = async () => {
+    if (busy || voice.state === 'transcribing') return;
+    stopSpeaking();
+    await stopListening();
+    session.revealMeaning();
+    setCoaching(true);
+  };
+  const closeCoach = () => {
+    setCoaching(false);
+    setSpoken([]);
+    if (handsFree && !typing) void listen();
+  };
 
   // A line has been heard out: it's the learner's turn.
   const lastCue = useRef(listenCue);
@@ -130,7 +150,13 @@ export function Conversation({ session, language, country, level }: Props) {
         {busy && <ActivityIndicator color={color.muted} style={styles.thinking} />}
       </ScrollView>
 
+      {coaching && <WordCoach language={language.code} country={country.id} locale={country.locale}
+        words={words} suggested={suggested} close={closeCoach} />}
       <View style={styles.dock}>
+        <Pressable accessibilityRole="button" disabled={busy || voice.state === 'transcribing'} onPress={openCoach}
+          style={{ paddingVertical: space.sm, alignItems: 'center' }}>
+          <Text style={styles.action}>{suggested ? 'Pip · Did you mean “' + suggested + '”? Practice it' : 'Word coach · Practice pronunciation'}</Text>
+        </Pressable>
         {(error || note) && <Notice text={error ?? note!} action={error && needsUpgrade ? { title: 'See plans', onPress: () => router.push('/upgrade') } : undefined} />}
         {typing ? (
           <View style={styles.typeRow}>

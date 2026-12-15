@@ -1,29 +1,18 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { APP_NAME } from '@/lib/app';
-import { rankFor, streakMessage } from '@/lib/progress';
-import { setDailyReminder } from '@/lib/reminders';
+import { rankFor, restAvailable, streakMessage } from '@/lib/progress';
 import { useStore } from '@/lib/store';
-import { Body, Button, Card, Chip, H1, IconButton, Label, Muted, Notice, ProgressBar, Screen } from '@/ui/kit';
+import { Body, Button, Card, H1, IconButton, Label, Muted, ProgressBar, Screen } from '@/ui/kit';
+import { ReminderPicker } from '@/ui/ReminderPicker';
 import { color, space } from '@/ui/theme';
-
-const REMINDER_HOURS = [8, 12, 18, 20];
-const hourLabel = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
 
 /** Streak, rank, and the daily reminder. Practice on this device is what moves the streak. */
 export default function Progress() {
-  const { state, set } = useStore();
-  const [note, setNote] = useState<string | null>(null);
-  const { count, message } = streakMessage(state.streak);
+  const { state } = useStore();
+  const { count, message, protectedToday } = streakMessage(state.streak);
   const { rank, next, progress } = rankFor(state.xp);
 
-  const remind = async (hour: number | null) => {
-    const ok = await setDailyReminder(hour);
-    if (ok) set({ reminderHour: hour });
-    else setNote(`Notifications are turned off for ${APP_NAME}. Turn them on in your phone settings.`);
-  };
 
   return (
     <Screen>
@@ -32,19 +21,19 @@ export default function Progress() {
         <H1>Your streak</H1>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        {note && <Notice text={note} />}
 
         <Card style={styles.hero}>
           <Text style={styles.flame}>🔥</Text>
           <Text style={styles.count}>{count}</Text>
-          <Text style={styles.unit}>{count === 1 ? 'day in a row' : 'days in a row'}</Text>
+          <Text style={styles.unit}>{count === 1 ? 'practice day' : 'practice days'}</Text>
           <Text style={styles.heroMessage}>{message}</Text>
         </Card>
 
         <Card style={styles.card}>
           <Label>What counts</Label>
-          <Body>A conversation or a phrase review adds today to your streak. Opening the app leaves it as it is.</Body>
-          <Muted>Miss a full day and the count goes back to zero. Your stars, phrases, and XP stay.</Muted>
+          <Body>Finish a conversation, check a listening prompt or review a phrase. Each day counts once.</Body>
+          <Muted>After three practice days you earn one rest day per streak. It automatically covers a missed day without adding to your count.</Muted>
+          <Muted>{count && (protectedToday || state.streak.restDay) ? 'Rest day used' : count && restAvailable(state.streak) ? 'Rest day available' : 'Practice on three days in a row to earn a rest day.'}</Muted>
         </Card>
 
         <Card style={styles.card}>
@@ -59,20 +48,10 @@ export default function Progress() {
           <ProgressBar value={progress} />
         </Card>
 
-        {Platform.OS !== 'web' && (
-          <Card style={styles.card}>
-            <Label>Daily reminder</Label>
-            <Muted>A nudge at the time you pick, so the streak has a better chance tomorrow.</Muted>
-            <View style={styles.chips}>
-              <Chip title="Off" selected={state.reminderHour === null} onPress={() => remind(null)} />
-              {REMINDER_HOURS.map((h) => (
-                <Chip key={h} title={hourLabel(h)} selected={state.reminderHour === h} onPress={() => remind(h)} />
-              ))}
-            </View>
-          </Card>
-        )}
+        <Button title="Travel buddy" kind="secondary" onPress={() => router.push('/buddy')} />
+        <ReminderPicker />
 
-        <Button title="Practice now" onPress={() => router.back()} />
+        <Button title="Back to practice" onPress={() => router.back()} />
         <Button title="Voice, reminders, and plan" kind="secondary" onPress={() => router.push('/settings')} />
       </ScrollView>
     </Screen>

@@ -4,20 +4,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAccount } from '@/lib/account';
 import { api, ApiError } from '@/lib/api';
 import { useCatalog } from '@/lib/catalog';
-import { dailyIndex, dayKey, starsFor, xpFor } from '@/lib/progress';
+import { earnsDailyBonus, starsFor, xpFor } from '@/lib/progress';
 import { useStore } from '@/lib/store';
+import { TRIP_SCENE_IDS } from '@/lib/trip';
 import type { Country, Language, Level, Phrase, Picture, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
 import { chooseVoice, discardRecordings, playRecording, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 
 export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[]; audioUri?: string };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
-export type Outcome = { stars: number; xp: number; independent: boolean };
+export type Outcome = { isDaily: boolean; stars: number; xp: number; independent: boolean };
 
 const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. You can add more in Settings.";
 
 type Setup = { scenario: Scenario | null; custom: string; words: Phrase[]; scenarioIndex: number; scenarioCount: number; language: Language; country: Country; level: Level };
 
-export function useScene({ scenario, custom: described, words, scenarioIndex, scenarioCount, language, country, level }: Setup) {
+export function useScene({ scenario, custom: described, words, language, country, level }: Setup) {
   const { state, finishScene } = useStore();
   const { account, refresh: refreshAccount, setVoiceLeft } = useAccount();
   const { catalog } = useCatalog();
@@ -128,7 +129,8 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     finished.current = true;
     const current = attempt.current;
     stopSpeaking();
-    const isDaily = !!scenario && scenarioIndex === dailyIndex(scenarioCount) && state.dailyDone !== dayKey();
+    const plan = state.trip ? state.trip.ids ?? TRIP_SCENE_IDS : undefined;
+    const isDaily = !!scenario && earnsDailyBonus(scenario.id, plan, state.dailyDone, goalsDone.length, goals.length);
     const result = {
       stars: starsFor(goalsDone.length, goals.length, hintsUsed),
       xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: goals.length === 0 }),
@@ -137,13 +139,14 @@ export function useScene({ scenario, custom: described, words, scenarioIndex, sc
     setPhase('results');
     const independent = goals.length > 0 && goalsDone.length === goals.length && hintsUsed === 0
       && history.filter(turn => turn.role === 'user').length >= 2;
-    setOutcome({ ...result, independent });
-    finishScene({ scenarioId: ref.scenario_id, ...result, isDaily, independent });
+    setOutcome({ ...result, independent, isDaily });
+    const missed = goals.findIndex((_, index) => !goalsDone.includes(index + 1));
+    finishScene({ focus: missed < 0 ? undefined : missed, opening: start?.opening, scenarioId: ref.scenario_id, ...result, isDaily, independent });
     api
       .review(ref, history)
       .then((r) => alive.current && current === attempt.current && setReview(r))
       .catch((e) => { if (current === attempt.current) report(e); });
-  }, [busy, scenario, scenarioIndex, scenarioCount, state.dailyDone, goalsDone, goals.length, hintsUsed, finishScene, ref, history, report]);
+  }, [busy, scenario, state.trip, start, state.dailyDone, goalsDone, goals, hintsUsed, finishScene, ref, history, report]);
 
   // When the scene ends naturally the goodbye is heard first, so results are shown from a
   // callback that runs later. It reaches the newest `finish` through this ref.

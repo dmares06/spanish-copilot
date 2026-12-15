@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bumpStreak, compareSpeech, currentStreak, dailyIndex, dayNumber, gradeCard, isDue, newCard, rankFor, starsFor, streakMessage, xpFor } from './progress.ts';
+import { earnsDailyBonus, practiceWeek, bumpStreak, compareSpeech, currentStreak, dailyIndex, dayNumber, gradeCard, isDue, newCard, rankFor, reminderDates, starsFor, streakMessage, xpFor } from './progress.ts';
 
 test('ranks', () => {
   assert.equal(rankFor(0).rank.name, 'Tourist');
@@ -29,16 +29,16 @@ test('xp', () => {
 });
 
 test('streaks', () => {
-  assert.deepEqual(bumpStreak({ count: 0, last: '' }, '2026-03-01'), { count: 1, last: '2026-03-01' });
-  assert.deepEqual(bumpStreak({ count: 4, last: '2026-02-28' }, '2026-03-01'), { count: 5, last: '2026-03-01' });
+  assert.deepEqual(bumpStreak({ count: 0, last: '' }, '2026-03-01'), { count: 1, last: '2026-03-01', recent: [dayNumber('2026-03-01')] });
+  assert.deepEqual(bumpStreak({ count: 4, last: '2026-02-28' }, '2026-03-01'), { count: 5, last: '2026-03-01', recent: [4,3,2,1,0].map(i => dayNumber('2026-03-01') - i) });
   assert.deepEqual(bumpStreak({ count: 4, last: '2026-03-01' }, '2026-03-01'), { count: 4, last: '2026-03-01' });
-  assert.deepEqual(bumpStreak({ count: 4, last: '2026-02-26' }, '2026-03-01'), { count: 1, last: '2026-03-01' });
+  assert.deepEqual(bumpStreak({ count: 4, last: '2026-02-26' }, '2026-03-01'), { count: 1, last: '2026-03-01', recent: [6,5,4,3,0].map(i => dayNumber('2026-03-01') - i) });
   assert.equal(currentStreak({ count: 4, last: '2026-02-28' }, '2026-03-01'), 4);
-  assert.equal(currentStreak({ count: 4, last: '2026-02-27' }, '2026-03-01'), 0);
+  assert.equal(currentStreak({ count: 4, last: '2026-02-27' }, '2026-03-01'), 4);
   assert.equal(streakMessage({ count: 0, last: '' }, '2026-03-01').practicedToday, false);
   assert.match(streakMessage({ count: 0, last: '' }, '2026-03-01').message, /starts your streak/);
   assert.equal(streakMessage({ count: 4, last: '2026-02-28' }, '2026-03-01').message, 'Practice today to keep this 4-day streak.');
-  assert.match(streakMessage({ count: 4, last: '2026-02-27' }, '2026-03-01').message, /back at zero/);
+  assert.match(streakMessage({ count: 4, last: '2026-02-27' }, '2026-03-01').message, /rest day/);
   assert.match(streakMessage({ count: 1, last: '2026-03-01' }, '2026-03-01').message, /2-day streak/);
   assert.equal(dayNumber('2026-03-09') - dayNumber('2026-03-08'), 1); // across a DST change
 });
@@ -70,4 +70,32 @@ test('say-it check', () => {
   assert.equal(compareSpeech('ありがとう。', 'ありがと', true).score, 4 / 5);
   assert.deepEqual(compareSpeech('¡Hola, Ana!', 'hola', false).units.map((u) => u.unit), ['¡Hola,', 'Ana!']);
   assert.equal(compareSpeech('', 'anything', false).score, 0);
+});
+
+test('one earned rest day bridges a gap without counting it as practice', () => {
+  const start = { count: 3, last: '2026-03-07' };
+  const back = bumpStreak(start, '2026-03-09');
+  assert.equal(back.restDay, '2026-03-08');
+  assert.equal(back.count, 4);
+  assert.deepEqual(practiceWeek(back, back.last).map(d => d.practiced), [false,false,true,true,true,false,true]);
+  assert.equal(bumpStreak(back, back.last), back);
+  assert.equal(bumpStreak(back, '2026-03-10').restDay, '2026-03-08');
+  assert.equal(currentStreak(back, '2026-03-11'), 0);
+  assert.equal(currentStreak({ ...start, count: 2 }, '2026-03-09'), 0);
+  assert.equal(currentStreak(start, '2026-03-10'), 0);
+});
+
+test('opt-in reminders skip today and stop after five calendar days', () => {
+  const dates = reminderDates(8, '2026-03-06', new Date(2026, 2, 6, 7));
+  assert.deepEqual(dates.map(d => d.getDate()), [7, 8, 9, 10, 11]);
+  assert.ok(dates.every(d => d.getHours() === 8));
+  assert.equal(reminderDates(8, '2026-03-06', new Date(2026, 2, 11, 9)).length, 0);
+});
+
+test('daily credit requires all goals and only applies once on a planned scene', () => {
+  const plan = ['train_ticket', 'hotel'];
+  assert.equal(earnsDailyBonus('taxi', plan, '', 3, 3), false);
+  assert.equal(earnsDailyBonus('hotel', plan, '', 1, 3), false);
+  assert.equal(earnsDailyBonus('hotel', plan, '', 3, 3), true);
+  assert.equal(earnsDailyBonus('hotel', plan, '2026-12-14', 3, 3, '2026-12-14'), false);
 });

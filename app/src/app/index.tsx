@@ -4,12 +4,14 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { useAccount } from '@/lib/account';
 import { useCatalog } from '@/lib/catalog';
-import { currentStreak, dailyIndex, isDue, rankFor } from '@/lib/progress';
+import { dailyIndex, isDue, rankFor, XP } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
 import { sceneKey, useStore } from '@/lib/store';
-import { daysUntil, tripPace, tripReadiness } from '@/lib/trip';
+import { daysUntil, TRIP_SCENE_IDS, tripPace, tripReadiness } from '@/lib/trip';
 import type { Category, Scenario } from '@/lib/types';
+import { ListeningBreak, PracticeWeek, useToday } from '@/ui/DailyPractice';
 import { Body, Button, Card, Chip, H1, H2, Label, Muted, Notice, ProgressBar, Screen, Stars, tap } from '@/ui/kit';
+import { Pip } from '@/ui/Pip';
 import { color, radius, space, tint, tintInk } from '@/ui/theme';
 
 const DIFFICULTY = ['', 'Easy', 'Medium', 'Hard'];
@@ -19,6 +21,7 @@ export default function Home() {
   const { state, ready } = useStore();
   const practice = usePractice();
   const { account } = useAccount();
+  const today = useToday();
   const [library, setLibrary] = useState(false);
   const [query, setQuery] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -63,8 +66,7 @@ export default function Home() {
   }
 
   const { rank, next, progress } = rankFor(state.xp);
-  const streak = currentStreak(state.streak);
-  const daily = catalog.scenarios[dailyIndex(catalog.scenarios.length)];
+  const daily = catalog.scenarios[dailyIndex(catalog.scenarios.length, today)];
   const due = state.phrases.filter((p) => p.language === state.language && isDue(p.card)).length;
   const starsOf = (s: Scenario) => state.scenes[sceneKey(state.language, s.id)]?.stars ?? 0;
 
@@ -73,7 +75,12 @@ export default function Home() {
 
   const nextTripScene = state.trip && readiness.nextId ? catalog.scenarios.find((s) => s.id === readiness.nextId) : null;
   const upNext = catalog.scenarios.find((s) => s.difficulty === levelDifficulty && starsOf(s) < 2 && s.id !== daily.id);
-  const quickScene = nextTripScene ?? upNext ?? daily;
+  const ids = state.trip?.ids ?? TRIP_SCENE_IDS;
+  const replay = state.trip && readiness.done === readiness.total
+    ? catalog.scenarios.find(s => s.id === ids[dailyIndex(ids.length, today)]) : undefined;
+  const quickScene = nextTripScene ?? replay ?? upNext ?? daily;
+  const attempt = state.trip?.planId ? state.scenes[sceneKey(state.trip.planId, quickScene.id)] : undefined;
+  const focus = attempt?.focus === undefined ? undefined : quickScene.goals[attempt.focus];
   const activeCategory = categoryId ? categories.get(categoryId) : null;
 
   const open = (id: string) => router.push({ pathname: '/scene/[id]', params: { id } });
@@ -108,21 +115,31 @@ export default function Home() {
           </Card>
         )}
 
-        {(!state.trip || nextTripScene) && <Card style={styles.hero}>
+        <PracticeWeek today={today} />
+        <Pip happy={!!replay || state.dailyDone === today} message={focus ? 'Let’s pick up where you got stuck. ' + focus + '.'
+          : replay ? 'You’ve handled your whole plan. Try a different answer this time.'
+          : attempt && !attempt.independent && attempt.stars >= 2 ? 'You met every goal. Try it again with the translations closed.'
+          : state.dailyDone === today ? 'Daily goal complete. A quick listen tomorrow will keep it fresh.'
+          : 'I’ll help with tricky words. Tap Word coach in a conversation.'} />
+        <Card style={styles.hero}>
           <Label style={{ color: '#FFD9CF' }}>
-            {nextTripScene ? (readiness.retry ? 'TRY AGAIN' : 'NEXT ON YOUR TRIP PLAN') : '2-MINUTE LOCAL CHAT'} · {DIFFICULTY[quickScene.difficulty]}
+            {replay ? 'KEEP IT FRESH' : readiness.retry && nextTripScene ? 'ANOTHER TRY' : 'TODAY’S CONVERSATION'} · {DIFFICULTY[quickScene.difficulty]}
           </Label>
           <View style={styles.row}>
             <Text style={styles.heroEmoji}>{quickScene.emoji}</Text>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>{quickScene.title}</Text>
               <Text style={styles.heroSub} numberOfLines={2}>
-                {quickScene.goals[0] ?? quickScene.intro}
+                {focus ? 'Try a new way to say it. Replay the reply if you need to.' : quickScene.goals[0] ?? quickScene.intro}
               </Text>
             </View>
           </View>
-          <Button title={nextTripScene ? (readiness.retry ? 'Retry this scene' : 'Practice this scene') : 'Start 2-Min Local Chat'} onPress={() => open(quickScene.id)} />
-        </Card>}
+          <Text style={styles.heroSub}>
+            {state.dailyDone === today ? '✓ Daily bonus earned' : 'Meet all goals for +' + XP.daily + ' XP today'}
+          </Text>
+          <Button title={replay ? 'Rehearse again' : nextTripScene ? (readiness.retry ? 'Retry this scene' : 'Practice this scene') : 'Start 2-Min Local Chat'} onPress={() => open(quickScene.id)} />
+        </Card>
+        <ListeningBreak today={today} />
 
         {state.trip && <>
           <Button title={nextTripScene ? 'View my trip' : 'Review completed conversations'} kind="secondary" onPress={() => router.push('/trip')} />
@@ -135,9 +152,9 @@ export default function Home() {
         {account?.payments && !account.pro && (
           <Button title={account.scenes_left ? 'Explore the trip pass' : 'Free practice used · View plans'} kind="secondary" onPress={() => router.push('/upgrade')} />
         )}
+        <Button title={state.buddyEnabled ? 'My travel buddy' : 'Practice with a travel buddy'} kind="secondary" onPress={() => router.push('/buddy')} />
         <Button title={library ? 'Close library' : 'More practice options'} kind="ghost" onPress={() => setLibrary(!library)} />
         {library && <>
-          <Button title={'Progress · ' + streak + ' day streak'} kind="ghost" onPress={() => router.push('/progress')} />
         {/* Compact Quick Tools */}
         <View style={styles.tools}>
           <Card style={styles.toolCard} onPress={() => router.push('/phrases')} label="Saved phrases">

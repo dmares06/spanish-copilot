@@ -54,34 +54,49 @@ export function dayNumber(key: string): number {
   return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
 }
 
-export type Streak = { count: number; last: string };
+export type Streak = { count: number; last: string; restDay?: string; recent?: number[] };
 
-/** The streak after practicing today. */
+export function restAvailable(streak: Streak) {
+  return streak.count >= 3 && !streak.restDay;
+}
+
+export function currentStreak(streak: Streak, today = dayKey()): number {
+  if (!streak.last) return 0;
+  const gap = dayNumber(today) - dayNumber(streak.last);
+  return gap <= 1 || (gap === 2 && restAvailable(streak)) ? streak.count : 0;
+}
+
+// One automatic rest day per streak. Only actual practice days increase the count.
 export function bumpStreak(streak: Streak, today = dayKey()): Streak {
   if (streak.last === today) return streak;
-  const consecutive = streak.last !== '' && dayNumber(today) - dayNumber(streak.last) === 1;
-  return { count: consecutive ? streak.count + 1 : 1, last: today };
+  const count = currentStreak(streak, today);
+  const recent = practiceWeek(streak, today).filter(d => d.practiced).map(d => d.number);
+  recent.push(dayNumber(today));
+  if (!count) return { count: 1, last: today, recent };
+  const next = { ...streak, count: count + 1, last: today, recent };
+  if (dayNumber(today) - dayNumber(streak.last) === 2) {
+    next.restDay = new Date((dayNumber(today) - 1) * 86400000).toISOString().slice(0, 10);
+  }
+  return next;
 }
 
-/** The streak to show: zero once a full day has been missed. */
-export function currentStreak(streak: Streak, today = dayKey()): number {
-  return streak.last !== '' && dayNumber(today) - dayNumber(streak.last) <= 1 ? streak.count : 0;
-}
-
-/** The streak count plus a plain explanation of what to do next. */
-export function streakMessage(streak: Streak, today = dayKey()): { count: number; practicedToday: boolean; message: string } {
+export function streakMessage(streak: Streak, today = dayKey()) {
   const count = currentStreak(streak, today);
   const practicedToday = streak.last === today;
-  if (practicedToday) {
-    return {
-      count,
-      practicedToday,
-      message: count === 1 ? 'You practiced today. Come back tomorrow and this becomes a 2-day streak.' : `You practiced today. ${count} days in a row.`,
-    };
-  }
-  if (count > 0) return { count, practicedToday, message: `Practice today to keep this ${count}-day streak.` };
-  if (streak.last) return { count, practicedToday, message: 'A day was missed, so this streak is back at zero. Practice today to start again.' };
-  return { count, practicedToday, message: 'Practice a conversation or review a saved phrase. That starts your streak.' };
+  const protectedToday = count > 0 && dayNumber(today) - dayNumber(streak.last) === 2;
+  let message = 'Practice a conversation or review a phrase. That starts your streak.';
+  if (protectedToday) message = 'Yesterday is covered by your rest day. Practice today to pick up where you left off.';
+  else if (practicedToday) message = count === 1 ? 'You practiced today. Come back tomorrow for a 2-day streak.'
+    : count === 3 ? 'Three practice days! You earned a rest day.' : 'Today’s practice counts. Your progress is saved.';
+  else if (count) message = 'Practice today to keep this ' + count + '-day streak.';
+  else if (streak.last) message = 'Welcome back. Your trip progress is still here.';
+  return { count, practicedToday, protectedToday, message };
+}
+
+export function reminderDates(hour: number, anchor: string, now = new Date()) {
+  const [year, month, day] = anchor.split('-').map(Number);
+  return Array.from({ length: 5 }, (_, i) => new Date(year, month - 1, day + i + 1, hour))
+    .filter(date => date > now);
 }
 
 /** Picks the same scene for everyone on a given day. */
@@ -137,4 +152,22 @@ export function compareSpeech(target: string, heard: string, byCharacter: boolea
   });
   const scored = units.filter((u) => u.scored);
   return { units, score: scored.length ? scored.filter((u) => u.heard).length / scored.length : 0 };
+}
+
+/** Only finished planned conversations earn the daily bonus. A retry can still earn it. */
+export function earnsDailyBonus(id: string, plan: readonly string[] | undefined, last: string, met: number, total: number, today = dayKey()) {
+  return last !== today && total > 0 && met === total && (!plan || plan.includes(id));
+}
+
+export function practiceWeek(streak: Streak, today = dayKey()) {
+  const end = dayNumber(today);
+  const practiced = new Set(streak.recent ?? []);
+  // Backfill the known consecutive days for installations that predate practice history.
+  if (!streak.recent && streak.last) {
+    for (let i = 0; i < Math.min(7, streak.count); i++) practiced.add(dayNumber(streak.last) - i);
+  }
+  return Array.from({ length: 7 }, (_, i) => {
+    const number = end - 6 + i;
+    return { number, practiced: practiced.has(number), weekday: new Date(number * 86400000).getUTCDay() };
+  });
 }

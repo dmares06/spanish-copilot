@@ -1,4 +1,5 @@
 /** The only place the app talks to its API. */
+import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 
@@ -43,8 +44,13 @@ async function open(path: string, init: RequestInit, token?: string, timeout = T
   try {
     const fetcher = binary ? (expoFetch as unknown as typeof fetch) : fetch;
     response = await fetcher(BASE_URL + path, { ...init, headers, signal: controller.signal });
-  } catch {
-    throw new ApiError("Can't connect. Check your internet and try again.", 0);
+  } catch (e) {
+    if (controller.signal.aborted) throw new ApiError('That took too long. Try again.', 0);
+    const message = e instanceof Error ? e.message : '';
+    // Only a failed connection gets the internet message. Other throws (a body the
+    // client could not encode, for one) used to be reported the same way.
+    const offline = /network request failed|internet connection appears to be offline|network connection was lost|failed to connect|not connected to the internet|offline/i.test(message);
+    throw new ApiError(offline ? "Can't connect. Check your internet and try again." : "Couldn't reach the server. Try again.", 0);
   } finally {
     clearTimeout(timer);
   }
@@ -69,7 +75,14 @@ const asJson = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Co
 
 const post = async <T>(path: string, body: unknown) => (await (await request(path, asJson(body))).json()) as T;
 
+export type Buddy = { status: 'none' } | { status: 'pending'; expires: number; invite?: string }
+  | { status: 'paired'; mine: boolean; theirs: boolean; streak: number };
+
 export const api = {
+  buddy: (action: 'status' | 'invite' | 'join' | 'practice' | 'leave', code?: string) =>
+    post<Buddy>('/v1/buddy', { action, code }),
+  pronunciation: (word: string, language: string, country: string) =>
+    post<{ tip: string }>('/v1/pronunciation', { word, language, country }),
   /** The anonymous id of this install, which purchases are attached to. */
   async userId(): Promise<string> {
     const payload = (await sessionToken()).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -118,14 +131,11 @@ export const api = {
   async transcribe(uri: string, language: string): Promise<string> {
     const form = new FormData();
     form.append('language', language);
-    if (Platform.OS === 'web') {
-      const blob = await (await fetch(uri)).blob();
-      form.append('audio', blob, 'speech.webm');
-    } else {
-      // React Native's FormData uploads a local file from this descriptor.
-      form.append('audio', { uri, name: 'speech.m4a', type: 'audio/mp4' } as unknown as Blob);
-    }
-    const response = await request('/v1/transcribe', { method: 'POST', body: form });
+    // Expo fetch reads File.bytes() directly. React Native's Blob rejects byte arrays.
+    const native = Platform.OS !== 'web';
+    if (native) form.append('audio', new File(uri));
+    else form.append('audio', await (await fetch(uri)).blob(), 'speech.webm');
+    const response = await request('/v1/transcribe', { method: 'POST', body: form }, TIMEOUT_MS, native);
     return ((await response.json()) as { text: string }).text;
   },
 };
