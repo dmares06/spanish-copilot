@@ -1,4 +1,5 @@
 /** One practice session, from briefing to results. All conversation state lives here. */
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAccount } from '@/lib/account';
@@ -38,6 +39,11 @@ export function useScene({ scenario, custom: described, words, language, country
   const attempt = useRef(0);
   const finished = useRef(false);
   const alive = useRef(true);
+  const focused = useRef(true);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
   const pictured = useRef(new Set<string>()); // words already shown with a picture in this conversation
   const recordings = useRef<string[]>([]);
   const { immersion } = state;
@@ -74,10 +80,11 @@ export function useScene({ scenario, custom: described, words, language, country
    * When the line has been heard out it is the learner's turn, unless `onDone` says what happens instead.
    */
   const speak = useCallback(
-    (text: string, onDone: () => void = cueLearner) => {
+    (text: string, onDone: () => void = cueLearner, rate = level.speech_rate) => {
+      if (!focused.current || !alive.current) return;
       const voice = language.natural_voice ? chooseVoice(state.voice, start?.gender, catalog?.voices ?? []) : null;
-      if (!voice || account?.voice_left === 0) return say(text, country.locale, level.speech_rate, onDone);
-      sayNaturally(text, voice, language.code, country.locale, level.speech_rate, onDone).then((left) => {
+      if (!voice || account?.voice_left === 0) return say(text, country.locale, rate, onDone);
+      sayNaturally(text, voice, language.code, country.locale, rate, onDone).then((left) => {
         if (left === null) return;
         setVoiceLeft(left);
         if (left === 0 && alive.current) setError(VOICE_USED_UP);
@@ -98,6 +105,7 @@ export function useScene({ scenario, custom: described, words, language, country
   const load = useCallback(() => (clearError(), setPhase('loading'), fetchStart()), [clearError, fetchStart]);
 
   useEffect(() => {
+    alive.current = true;
     fetchStart();
     return () => {
       alive.current = false;

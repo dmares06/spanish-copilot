@@ -29,9 +29,10 @@ export function PhraseRow({ phrase, locale, rate, example, selected, onSelect, h
   const saved = state.phrases.some((p) => p.language === state.language && p.text === phrase.text);
 
   const hear = () => {
+    const pace = rate ?? practice?.level.speech_rate;
     const voice = practice?.language.natural_voice ? chooseVoice(state.voice, undefined, catalog?.voices ?? []) : null;
-    if (!voice || account?.voice_left === 0 || !practice) return say(phrase.text, locale, rate);
-    sayNaturally(phrase.text, voice, practice.language.code, locale, rate).then((left) => left !== null && setVoiceLeft(left));
+    if (!voice || account?.voice_left === 0 || !practice) return say(phrase.text, locale, pace);
+    sayNaturally(phrase.text, voice, practice.language.code, locale, pace).then((left) => left !== null && setVoiceLeft(left));
   };
 
   return (

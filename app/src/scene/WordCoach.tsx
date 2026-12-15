@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { rates, speeds } from '@/lib/speed';
 import { api } from '@/lib/api';
 import { recognized, wordsOf } from '@/lib/pronunciation';
 import { say, stopSpeaking, useVoiceInput } from '@/lib/voice';
@@ -35,7 +36,7 @@ export function WordCoach({ words, suggested, language, country, locale, close }
   const locked = voice.state !== 'idle';
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; stopSpeaking(); };
+    return () => { if (alive.current) stopSpeaking(); alive.current = false; };
   }, []);
   useEffect(() => {
     if (!word) return;
@@ -89,13 +90,14 @@ export function WordCoach({ words, suggested, language, country, locale, close }
             : 'Let’s say this one together.'} />
           <Body>{tip || 'Getting a sound tip…'}</Body>
           <View style={styles.wrap}>
-            <Chip title="Play slowly" onPress={() => !locked && say(word, locale, 0.63)} />
-            <Chip title="Normal speed" onPress={() => !locked && say(word, locale)} />
+            {speeds.map(speed => (
+              <Chip key={speed} title={speed} onPress={() => !locked && say(word, locale, rates[speed])} />
+            ))}
             {tip && <Chip title="Hear tip" onPress={() => !locked && say(tip, 'en-US', 0.9)} />}
           </View>
           {!!heard && <Body>Heard “{heard}”</Body>}
           {!!note && <Notice text={note} />}
-          <Button loading={voice.state === 'transcribing'} title={voice.state === 'recording' ? 'Stop and check' : heard ? 'Try again' : 'Say it now'} onPress={record} />
+          <Button loading={voice.state === 'transcribing' || voice.state === 'starting'} title={voice.state === 'recording' ? 'Stop and check' : heard ? 'Try again' : 'Say it now'} onPress={record} />
           <Muted>This checks what speech recognition picked up. It can miss a good pronunciation.</Muted>
           <Button disabled={locked} title="Choose another word" kind="ghost" onPress={() => choose('')} />
         </>}

@@ -1,6 +1,7 @@
 /** Speaking (a natural voice from the server, or the device's built-in one) and listening (record, then transcribe). */
 import { createAudioPlayer, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, setIsAudioActiveAsync, useAudioRecorder, type AudioPlayer, type AudioRecorder } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
+import { useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -11,7 +12,8 @@ import type { Voice } from './types';
 
 const MAX_RECORDING_MS = 30_000;
 const LEVEL_CHECK_MS = 100; // how often hands-free listening reads the microphone level
-const MIC_SETTLE_MS = 250; // let the session switch from playback to the microphone before any audio is written
+// Expo schedules iOS playback deactivation 100 ms after pause or completion.
+const PLAYBACK_DRAIN_MS = 160;
 const MIN_AUDIO_BYTES = 800; // smaller than this is a header with no speech in it
 
 // Keep the preset rate. A 16 kHz override makes iOS and Android write a file the recognizer
@@ -36,10 +38,14 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PLAYBACK = { allowsRecording: false, playsInSilentMode: true, interruptionMode: 'doNotMix' as const, shouldRouteThroughEarpiece: false };
 
-/**
- * Recording uses play-and-record with Bluetooth. iOS then reports the network as offline
- * until that session is fully dropped, so the next request looks like a lost connection.
- */
+// Playback, the coach and scene recorders all share one native audio session.
+let transition = Promise.resolve();
+function exclusive<T>(work: () => Promise<T>): Promise<T> {
+  const result = transition.then(work);
+  transition = result.then(() => {}, () => {});
+  return result;
+}
+
 async function releaseMicrophone() {
   try {
     await setAudioModeAsync(PLAYBACK);
@@ -50,7 +56,8 @@ async function releaseMicrophone() {
 }
 
 /** Turns the speaker back on after `releaseMicrophone`, so a reply can be heard. */
-async function enableSpeaker() {
+async function enableSpeaker(mine: number) {
+  if (mine !== line) return;
   try {
     await setIsAudioActiveAsync(true);
     await setAudioModeAsync(PLAYBACK);
@@ -94,20 +101,25 @@ function once(onDone: (() => void) | undefined, wait: number) {
   return finish;
 }
 
+let stopping = Promise.resolve();
 export function stopSpeaking() {
   line++;
   forget();
-  Speech.stop();
-  playing?.player.remove();
-  playing?.discard();
+  stopping = Speech.stop().catch(() => {});
+  const old = playing;
   playing = null;
+  if (!old) return;
+  // On iOS remove() unregisters a player without pausing the AVPlayer.
+  old.player.pause();
+  old.player.remove();
+  try { old.discard(); } catch { /* cache already cleared */ }
 }
 
 /** Says a phrase aloud with the device's own voice for the locale, replacing anything already being said. */
 export function say(text: string, locale: string, rate = 1, onDone?: () => void) {
   stopSpeaking();
   const mine = line;
-  void enableSpeaker().then(() => {
+  void exclusive(() => enableSpeaker(mine)).then(() => {
     if (mine !== line) return;
     // The wait covers devices with no voice installed for the language, which never report the end.
     const done = once(onDone, 3000 + text.length * 120);
@@ -134,7 +146,7 @@ export async function sayNaturally(text: string, voice: string, language: string
     const { audio, left } = await api.speech(text, language, voice, rate);
     if (mine !== line) return left; // something newer is being said
     const source = await audioSource(audio);
-    await enableSpeaker();
+    await exclusive(() => enableSpeaker(mine));
     if (mine !== line) return source.discard(), left;
 
     const player = createAudioPlayer(source.uri);
@@ -165,7 +177,7 @@ export async function playRecording(uri: string, onDone?: () => void): Promise<v
   stopSpeaking();
   const mine = line;
   try {
-    await enableSpeaker();
+    await exclusive(() => enableSpeaker(mine));
     if (mine !== line) return;
     const player = createAudioPlayer(uri);
     playing = { player, discard: () => {} };
@@ -190,7 +202,7 @@ export function discardRecordings(uris: string[]) {
   }
 }
 
-export type VoiceState = 'idle' | 'recording' | 'transcribing';
+export type VoiceState = 'idle' | 'starting' | 'recording' | 'transcribing';
 
 /**
  * Microphone input. `start()` begins recording; `finish()` stops and resolves with what was said
@@ -233,18 +245,29 @@ export function useVoiceInput(
     attempt.current++;
     stopTimers();
     if (!recorder.isRecording) return false;
-    await recorder.stop();
-    await releaseMicrophone();
-    return true;
+    const stopped = recorder.stop();
+    return exclusive(async () => {
+      try { await stopped; } finally { await releaseMicrophone(); }
+      return true;
+    });
   }, [recorder, stopTimers]);
 
   const finish = useCallback(async (): Promise<string | null> => {
-    if (!recorder.isRecording || finishing.current) return null;
+    if (finishing.current) return null;
+    if (!recorder.isRecording) {
+      stopTimers();
+      setState('idle');
+      latest.current.error('Recording was interrupted. Tap the microphone to restart.');
+      return null;
+    }
     finishing.current = true;
     lastUri.current = null;
     setState('transcribing');
     try {
-      await stopRecording();
+      const stopped = stopRecording();
+      const mine = attempt.current;
+      await stopped;
+      if (mine !== attempt.current) return null;
       const rawUri = recorder.uri;
       if (keepRecording && rawUri) {
         if (Platform.OS === 'web') {
@@ -263,7 +286,9 @@ export function useVoiceInput(
         latest.current.error("The microphone didn't pick anything up. Try again.");
         return null;
       }
-      return await api.transcribe(rawUri, language);
+      if (mine !== attempt.current) return null;
+      const result = await api.transcribe(rawUri, language);
+      return mine === attempt.current ? result : null;
     } catch (e) {
       latest.current.error(e instanceof ApiError ? e.message : "Couldn't process that recording. Try again.");
       return null;
@@ -271,38 +296,60 @@ export function useVoiceInput(
       finishing.current = false;
       setState('idle');
     }
-  }, [recorder, language, stopRecording, keepRecording]);
+  }, [recorder, language, stopRecording, stopTimers, keepRecording]);
 
   const cancel = useCallback(async () => {
     try {
-      if (await stopRecording()) setState('idle');
+      await stopRecording();
+      setState('idle');
     } catch {
       setState('idle'); // the recording is being thrown away either way
     }
   }, [stopRecording]);
 
   const start = useCallback(async () => {
-    if (busy.current || recorder.isRecording) return;
+    if (busy.current || finishing.current || recorder.isRecording) return;
     busy.current = true;
     const mine = ++attempt.current;
+    setState('starting');
+    stopSpeaking();
+    const playback = line;
+    const current = () => mine === attempt.current && playback === line;
+    let started = false;
+    let stage = 'permission';
     try {
       const { granted } = await requestRecordingPermissionsAsync();
+      if (!current()) return;
       if (!granted) return latest.current.error('Allow microphone access in Settings to practice out loud, or type instead.');
-      stopSpeaking();
-      await setIsAudioActiveAsync(true);
-      // Exclusive focus, through the speaker. Mixing with the line that just played leaves the
-      // session on a playback route, and the recording is silence.
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true, interruptionMode: 'doNotMix', shouldRouteThroughEarpiece: false });
-      await recorder.prepareToRecordAsync();
-      if (mine !== attempt.current) return void (await releaseMicrophone());
-      selectPhoneMicrophone(recorder);
-      await wait(MIC_SETTLE_MS);
-      if (mine !== attempt.current) return void (await releaseMicrophone());
-      recorder.record();
-      if (!recorder.isRecording) {
-        await releaseMicrophone();
-        return latest.current.error("Couldn't start the microphone. Try again, or type instead.");
-      }
+      await exclusive(async () => {
+        if (!current()) return;
+        await stopping;
+        if (Platform.OS === 'ios') await wait(PLAYBACK_DRAIN_MS);
+        if (!current()) return;
+        try {
+          stage = 'audio session';
+          await setAudioModeAsync({ ...PLAYBACK, allowsRecording: true });
+          await setIsAudioActiveAsync(true);
+          if (!current()) return;
+          stage = 'recorder setup';
+          await recorder.prepareToRecordAsync();
+          if (!current()) return;
+          // Changing the input after prepare can invalidate iOS's recording route.
+          if (Platform.OS === 'android') selectPhoneMicrophone(recorder);
+          stage = 'recording';
+          recorder.record();
+          if (Platform.OS === 'ios' && !recorder.isRecording) await wait(100);
+          if (!current()) {
+            if (recorder.isRecording) await recorder.stop();
+            return;
+          }
+          started = recorder.isRecording;
+        } finally {
+          if (!started) await releaseMicrophone();
+        }
+      });
+      if (!current()) return;
+      if (!started) return latest.current.error("The microphone didn't start. Close other audio apps and try again.");
       setState('recording');
       const autoFinish = () => finish().then((text) => text !== null && latest.current.autoFinish(text, lastUri.current ?? undefined));
       timers.current.limit = setTimeout(autoFinish, MAX_RECORDING_MS);
@@ -323,20 +370,15 @@ export function useVoiceInput(
         else if (heard.verdict === 'nobody') cancel().then(() => latest.current.nobody?.());
       }, LEVEL_CHECK_MS);
     } catch {
-      if (mine === attempt.current) await releaseMicrophone();
-      latest.current.error("Couldn't start the microphone. Try again, or type instead.");
+      if (current()) latest.current.error("Couldn't start the microphone (" + stage + "). Check microphone access in Settings and try again.");
     } finally {
+      if (!started && mine === attempt.current) setState('idle');
       busy.current = false;
     }
   }, [recorder, pauseMs, finish, cancel]);
 
-  // Leaving the screen closes the microphone.
-  useEffect(
-    () => () => {
-      stopRecording().catch(() => {});
-    },
-    [stopRecording],
-  );
+  // A pushed screen can hide a scene without unmounting it.
+  useFocusEffect(useCallback(() => () => { void cancel(); }, [cancel]));
 
   return { state, start, finish, cancel, lastUri };
 }

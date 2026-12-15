@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import type { Speed } from './speed';
 import { useCatalog } from './catalog';
 import { api } from './api';
 import { hydratePlaces, type PlaceTrip, type SavedPlace } from './places';
@@ -37,6 +38,7 @@ export type AppState = {
   phrases: SavedPhrase[];
   dailyDone: string; // the last day the daily scene was completed
   reminderHour: number | null;
+  speed?: Speed;
   voice: string; // 'auto' (match the character), a voice id, or 'phone' (the phone's built-in voice)
   handsFree: boolean; // the microphone opens by itself after each reply and hears when the learner stops
   immersion: boolean; // no English during a conversation

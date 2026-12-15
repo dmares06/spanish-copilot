@@ -70,6 +70,7 @@ type ReviewProps = { phrase: SavedPhrase; left: number; locale: string; language
 
 /** Shows the meaning; the learner says the phrase; we show which parts were heard. */
 function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }: ReviewProps) {
+  const pace = usePractice()?.level.speech_rate;
   const { gradePhrase } = useStore();
   const [result, setResult] = useState<ReturnType<typeof compareSpeech> | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -112,7 +113,7 @@ function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }:
           )}
           {phrase.romanization ? <Muted style={{ fontStyle: 'italic' }}>{phrase.romanization}</Muted> : null}
           {result && <Muted>{result.score >= PASS ? 'Clear. Every part was understood.' : 'Green was understood. Listen and try the red parts again.'}</Muted>}
-          <Button kind="ghost" title="🔊 Hear it" onPress={() => say(phrase.text, locale)} style={styles.hear} />
+          <Button kind="ghost" title="🔊 Hear it" disabled={voice.state !== 'idle'} onPress={() => say(phrase.text, locale, pace)} style={styles.hear} />
         </View>
       )}
 
@@ -120,7 +121,7 @@ function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }:
 
       <Button
         title={voice.state === 'recording' ? '■ Tap when done' : voice.state === 'transcribing' ? 'Listening…' : revealed ? '🎙️ Say it again' : '🎙️ Say it'}
-        loading={voice.state === 'transcribing'}
+        loading={voice.state === 'transcribing' || voice.state === 'starting'}
         kind={revealed ? 'secondary' : 'primary'}
         onPress={async () => {
           if (voice.state !== 'recording') return voice.start();
