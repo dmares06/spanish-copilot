@@ -755,7 +755,15 @@ describe('travel buddies and pronunciation', () => {
       expect((await post('/v1/pronunciation', {...input, ...changes}, token)).status).toBe(422);
     }
     expect(modelCalls).toHaveLength(0);
-    reply = {tip:'Stress the final syllable.'};
-    expect(await (await post('/v1/pronunciation',input,token)).json()).toEqual(reply);
+    reply = { soundsLike: 'es-tah-SYON', technique: 'Stress the final syllable.' };
+    expect(await (await post('/v1/pronunciation', input, token)).json()).toEqual({
+      tip: 'Try saying “es-tah-SYON”. Stress the final syllable.',
+    });
+    for (const bad of [{ tip: 'It means station.' }, { soundsLike: 'station', technique: 'It means station.' }]) {
+      reply = bad;
+      expect(await (await post('/v1/pronunciation', input, token)).json()).toEqual({
+        tip: expect.stringContaining('Play it slowly'),
+      });
+    }
   });
 });
