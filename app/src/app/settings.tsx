@@ -7,9 +7,10 @@ import { APP_NAME, APP_VERSION, openPrivacy, openSubscriptions, openSupport, ope
 import { useCatalog } from '@/lib/catalog';
 import { dayKey } from '@/lib/progress';
 import { setDailyReminder } from '@/lib/reminders';
+import { speeds } from '@/lib/speed';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
-import { say, sayNaturally } from '@/lib/voice';
+import { say, sayNaturally, stopSpeaking } from '@/lib/voice';
 import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Screen } from '@/ui/kit';
 import { ReminderPicker } from '@/ui/ReminderPicker';
 import { space } from '@/ui/theme';
@@ -82,7 +83,7 @@ export default function Settings() {
         <Card style={styles.card}>
           <Label>Voice</Label>
           <View style={styles.chips}>
-            <Chip title="Auto (match character)" selected={state.voice === 'auto'} onPress={() => set({ voice: 'auto' })} />
+            <Chip title="Auto (match character)" selected={state.voice === 'auto'} onPress={() => { stopSpeaking(); set({ voice: 'auto' }); }} />
             {catalog?.voices.map((v) => (
               <Chip
                 key={v.id}
@@ -91,16 +92,27 @@ export default function Settings() {
                 onPress={() => {
                   set({ voice: v.id });
                   if (practice?.language.natural_voice && account?.voice_left !== 0) {
-                    void sayNaturally(`Hi, I'm ${v.name}.`, v.id, practice.language.code, practice.country.locale, 1);
+                    void sayNaturally(`Hi, I'm ${v.name}.`, v.id, practice.language.code, practice.country.locale, practice.level.speech_rate);
                   } else if (practice) {
-                    say(`Hi, I'm ${v.name}.`, practice.country.locale, 1);
+                    say(`Hi, I'm ${v.name}.`, practice.country.locale, practice.level.speech_rate);
                   }
                 }}
               />
             ))}
-            <Chip title="Phone voice" selected={state.voice === 'phone'} onPress={() => set({ voice: 'phone' })} />
+            <Chip title="Phone voice" selected={state.voice === 'phone'} onPress={() => { stopSpeaking(); set({ voice: 'phone' }); }} />
           </View>
           <Muted>{voiceStatus ?? 'Tap a female (♀) or male (♂) voice to select and preview it.'}</Muted>
+        </Card>
+
+        <Card style={styles.card}>
+          <Label>Speaking speed</Label>
+          <View style={styles.chips}>
+            {speeds.map(speed => (
+              <Chip key={speed} title={speed} selected={practice?.speed === speed}
+                onPress={() => { stopSpeaking(); set({ speed }); }} />
+            ))}
+          </View>
+          <Muted>Adjust how fast your partner speaks. Your level and time to answer stay the same.</Muted>
         </Card>
 
         <Card style={styles.card}>
