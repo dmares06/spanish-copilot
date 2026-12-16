@@ -14,9 +14,9 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
 
 - [ ] Apple Developer Program ($99 a year). Then in App Store Connect: sign the Paid Apps agreement and add tax and banking details. Purchases do not work until this is done.
 - [ ] Apply for Apple's Small Business Program (15% commission instead of 30%)
-- [ ] Cloudflare (free), OpenRouter, Groq, ElevenLabs, Pexels (free), RevenueCat (free to start), Expo (free)
+- [ ] Cloudflare (free), Groq, ElevenLabs, Pexels (free), RevenueCat (free to start), Expo (free)
 - [ ] ElevenLabs: move to a paid plan before launch. Check their terms: the free plan is, as far as I know, not licensed for commercial use.
-- [ ] Set a monthly spending limit at OpenRouter, Groq and ElevenLabs
+- [ ] Set a monthly spending limit at Groq and ElevenLabs
 - [ ] Pexels: the free key allows 200 photo searches an hour. Each search term is looked up once and then reused, so that goes a long way; before a big launch, ask Pexels to lift the limit (free, they ask to see the photo credit in the app).
 
 ## 3. Put the server online 📱
@@ -27,7 +27,7 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
 4. [ ] In the GitHub repository: Settings → Secrets and variables → Actions, add:
    - `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
    - `SESSION_SECRET`: any random text of 32 or more characters
-   - `OPENROUTER_API_KEY`, `STT_API_KEY` (Groq), `TTS_API_KEY` (ElevenLabs, text-to-speech permission only)
+   - `STT_API_KEY` (Groq transcription and conversation), `TTS_API_KEY` (ElevenLabs, text-to-speech permission only)
    - `PICTURES_API_KEY` (Pexels). Optional: without it, new words show an emoji instead of a photo.
    - `REVENUECAT_API_KEY`: add this one after step 5
 5. [ ] Actions → Deploy API → Run workflow. It prints the server's address (`https://copiloto-api.<you>.workers.dev`).

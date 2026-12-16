@@ -21,7 +21,7 @@
   "triggers": { "crons": ["15 0 * * *"] },
 
   // Secrets are set with `wrangler secret put`:
-  //   SESSION_SECRET, OPENROUTER_API_KEY, STT_API_KEY   required
+  //   SESSION_SECRET, STT_API_KEY   required
   //   TTS_API_KEY          natural voices; without it the phone's voice is used
   //   PICTURES_API_KEY     photos of things mentioned in a conversation (Pexels); without it emoji are shown
   //   REVENUECAT_API_KEY   needed when PAYMENTS is "on"
@@ -31,11 +31,10 @@
     "LEGAL_ENTITY": "",                 // your name or company
     "SUPPORT_EMAIL": "support@localspeak.app",
     "GOVERNING_LAW": "",                // e.g. "the State of California, USA"
-    "LEGAL_DATE": "December 10, 2026",   // when the privacy policy and terms last changed
+    "LEGAL_DATE": "December 16, 2026",   // when the privacy policy and terms last changed
 
-    "LLM_BASE_URL": "https://openrouter.ai/api/v1",
-    "LLM_MODEL": "openai/gpt-4o-mini",
-    "STT_BASE_URL": "https://api.groq.com/openai/v1",
+    "LLM_MODEL": "openai/gpt-oss-120b",
+    "GROQ_BASE_URL": "https://api.groq.com/openai/v1",
     "STT_MODEL": "whisper-large-v3-turbo",
     "TTS_BASE_URL": "https://api.elevenlabs.io/v1",
     "TTS_MODEL": "eleven_flash_v2_5",

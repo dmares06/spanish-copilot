@@ -25,8 +25,7 @@ We do not collect your name, email address, location, contacts or photos. There 
 ## Who processes data for us
 
 - **Cloudflare** hosts our server and database.
-- **OpenRouter**, and the AI model provider it routes to, generate the conversation.
-- **Groq** turns speech into text.
+- **Groq** transcribes speech and generates conversation replies, hints and coaching.
 - **ElevenLabs** turns text into speech.
 - **Pexels** provides the photos.
 - **RevenueCat** and **Apple** handle purchases.

@@ -34,7 +34,7 @@ async function recognize(env: Env, audio: File, name: string, languageCode: stri
 
   let response: Response;
   try {
-    response = await fetch(`${env.STT_BASE_URL}/audio/transcriptions`, {
+    response = await fetch(`${env.GROQ_BASE_URL}/audio/transcriptions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.STT_API_KEY}` },
       body: form,

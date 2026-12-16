@@ -6,19 +6,22 @@ export type Phrase = { text: string; translation: string; romanization?: string 
 
 /** Runs a chat completion that should return a JSON object. Returns the raw text. */
 export async function complete(env: Env, system: string, messages: Message[], maxTokens = 500): Promise<string> {
-  if (!env.OPENROUTER_API_KEY) fail(503, 'The conversation service is not configured.');
+  if (!env.STT_API_KEY) fail(503, 'The conversation service is not configured.');
 
   const payload: Record<string, unknown> = {
     model: env.LLM_MODEL,
     messages: [{ role: 'system', content: system }, ...messages],
     temperature: 0.7,
-    max_tokens: maxTokens,
+    // GPT-OSS counts reasoning tokens against the completion limit.
+    max_completion_tokens: maxTokens + 512,
+    reasoning_effort: 'low',
+    include_reasoning: false,
     response_format: { type: 'json_object' },
   };
   const send = () =>
-    fetch(`${env.LLM_BASE_URL}/chat/completions`, {
+    fetch(`${env.GROQ_BASE_URL}/chat/completions`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${env.STT_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(45_000),
     });
@@ -38,9 +41,13 @@ export async function complete(env: Env, system: string, messages: Message[], ma
   if (!response.ok) {
     // Details (bad key, no credits) belong in the server log, not in the app.
     console.error(`LLM error ${response.status}`); // the body can echo what the learner said, so it is not logged
+    if ([401, 402, 403].includes(response.status)) {
+      fail(503, 'The conversation service needs attention. Please contact support.');
+    }
     fail(502, 'The conversation service is unavailable. Try again in a moment.');
   }
-  const body = (await response.json().catch(() => null)) as { choices?: { message?: { content?: unknown } }[] } | null;
+  const body = (await response.json().catch(() => null)) as { choices?: { finish_reason?: string; message?: { content?: unknown } }[] } | null;
+  if (body?.choices?.[0]?.finish_reason === 'length') fail(502, 'The conversation reply was cut short. Try again.');
   const content = body?.choices?.[0]?.message?.content;
   if (typeof content !== 'string') fail(502, 'The conversation service returned an unexpected response.');
   return content;

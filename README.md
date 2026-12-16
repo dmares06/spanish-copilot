@@ -59,7 +59,7 @@ On top of these are ceilings for everyone together, which cap what a day can cos
 ```bash
 cd api
 npm install
-cp .dev.vars.example .dev.vars            # add OPENROUTER_API_KEY, STT_API_KEY and TTS_API_KEY (PICTURES_API_KEY is optional)
+cp .dev.vars.example .dev.vars            # add STT_API_KEY and TTS_API_KEY (PICTURES_API_KEY is optional)
 npx wrangler d1 migrations apply copiloto --local
 npm run dev                               # API on http://localhost:8787
 

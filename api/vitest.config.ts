@@ -9,7 +9,6 @@ export default defineConfig(async () => ({
         bindings: {
           MIGRATIONS: await readD1Migrations('./migrations'),
           SESSION_SECRET: 'test-secret-test-secret-test-secret-1234',
-          OPENROUTER_API_KEY: 'test-key',
           STT_API_KEY: 'test-key',
           TTS_API_KEY: 'test-key',
           PICTURES_API_KEY: 'test-key',

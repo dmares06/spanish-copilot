@@ -82,6 +82,29 @@ const session = async () => ((await (await call('/v1/session', { method: 'POST' 
 const post = (path: string, body: unknown, token: string | null, on?: Env) =>
   call(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }, token, env: on });
 
+describe('Groq conversation service', () => {
+  it('uses the existing transcription key and requests only the final JSON answer', async () => {
+    vi.stubGlobal('fetch', vi.fn(fetch));
+    reply = { reply: 'Hola', translation: 'Hello' };
+    const result = await post('/v1/scenes/turn', { ...SCENE, text: 'Hola' }, await session(), withEnv({ STT_API_KEY: 'groq-test' }));
+    expect(result.status).toBe(200);
+    expect(fetch).toHaveBeenCalledWith('https://api.groq.com/openai/v1/chat/completions', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer groq-test' }),
+      body: expect.stringContaining('openai/gpt-oss-120b'),
+    }));
+    const payload = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(payload).toMatchObject({ reasoning_effort: 'low', include_reasoning: false, response_format: { type: 'json_object' } });
+  });
+
+  it('does not tell learners to retry a rejected key or reveal provider details', async () => {
+    const token = await session();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('private details', { status: 401 })));
+    const result = await post('/v1/scenes/turn', { ...SCENE, text: 'Hola' }, token);
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ detail: 'The conversation service needs attention. Please contact support.' });
+  });
+});
+
 describe('catalog', () => {
   it('lists what the app needs and hides prompt-only fields', async () => {
     const data = (await (await call('/v1/catalog')).json()) as any;
@@ -210,7 +233,7 @@ describe('scenes', () => {
   });
 
   it('hides upstream failures behind a safe message', async () => {
-    vi.stubGlobal('fetch', async () => new Response('{"error":"invalid api key sk-secret"}', { status: 401 }));
+    vi.stubGlobal('fetch', async () => new Response('{"error":"invalid api key sk-secret"}', { status: 500 }));
     const response = await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, await session());
     expect(response.status).toBe(502);
     expect(await response.text()).not.toContain('sk-secret');
