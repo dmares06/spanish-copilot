@@ -3,7 +3,7 @@
  * Kept on this device only.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Speed } from './speed';
 import { useCatalog } from './catalog';
@@ -129,11 +129,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
   }, [state.buddyPracticeAt, state.buddyEnabled]);
 
+  // Stays the same function across state changes, so effects can depend on it without re-running each time.
+  const set = useCallback((patch: Partial<AppState>) => setState((s) => ({ ...s, ...patch })), []);
+
   const store = useMemo<Store>(
     () => ({
       state,
       ready,
-      set: (patch) => setState((s) => ({ ...s, ...patch })),
+      set,
       earn: (xp) => setState((s) => ({ ...s, xp: s.xp + xp, buddyPracticeAt: s.buddyEnabled ? Date.now() : undefined, streak: bumpStreak(s.streak) })),
 
       finishScene: ({ focus, opening, scenarioId, independent, stars, xp, isDaily }) =>
@@ -188,7 +191,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await AsyncStorage.removeItem(STORAGE_KEY);
       },
     }),
-    [state, ready],
+    [state, ready, set],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
