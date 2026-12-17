@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAccount } from '@/lib/account';
 import { openPrivacy, openTerms } from '@/lib/app';
+import { track } from '@/lib/analytics';
 import { buy, loadOffers, restore, storeAvailable, type Offer, type OfferId } from '@/lib/purchases';
 import { Body, Button, Card, H1, H2, IconButton, Label, Links, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
@@ -39,6 +40,13 @@ export default function Upgrade() {
   const [note, setNote] = useState<string | null>(null);
 
   const canBuy = storeAvailable && !!account?.payments;
+  // Counted once per visit, with what the free plan had left when it opened.
+  const viewed = useRef(false);
+  useEffect(() => {
+    if (viewed.current || !account) return;
+    viewed.current = true;
+    track('paywall_viewed', { scenes_left: account.scenes_left });
+  }, [account]);
   useEffect(() => {
     if (!canBuy) return;
     loadOffers()
@@ -63,9 +71,9 @@ export default function Upgrade() {
     }
   };
   const purchase = (offer: Offer) =>
-    run('buy', () => buy(offer), (pro) => (offer.id === 'topup' ? 'Natural-voice replies added.' : pro ? null : "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment."));
+    run('buy', () => buy(offer), (pro) => (track('purchase_completed', { plan: offer.id }), offer.id === 'topup' ? 'Natural-voice replies added.' : pro ? null : "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment."));
   const restorePurchases = () =>
-    run('restore', () => restore().then(() => true), (pro) => (pro ? 'Welcome back. Your plan is restored.' : 'No active plan was found for this Apple account.'));
+    run('restore', () => restore().then(() => true), (pro) => (track('purchase_restored', { pro }), pro ? 'Welcome back. Your plan is restored.' : 'No active plan was found for this Apple account.'));
 
   const plans = ORDER.flatMap((id) => offers?.find((o) => o.id === id) ?? []);
   const topup = offers?.find((o) => o.id === 'topup');

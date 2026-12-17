@@ -49,6 +49,10 @@
     "FREE_SCENES_PER_DAY": "1",
     "FREE_TURNS_PER_DAY": "50",
     "FREE_VOICE_REPLIES_PER_MONTH": "10",
+    // A new user's first day (UTC) is more generous, so they can feel the app before the daily limit.
+    "FREE_SCENES_FIRST_DAY": "3",
+    "FREE_TURNS_FIRST_DAY": "100",
+    "FREE_VOICE_FIRST_MONTH_BONUS": "20", // extra natural-voice replies in the month a user starts
 
     // Ceilings for everyone together: the most a day can cost. Raise them as paying users grow.
     // Free users also have their own pool, so they can never use up what paying users need.
