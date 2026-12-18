@@ -1,8 +1,9 @@
 /** The learner's plan (free or paid) and what is left of their allowances, as the server reports it. */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { api } from './api';
+import { hasPlan, storeAvailable, watchCustomerInfo } from './purchases';
 import type { Account } from './types';
 
 type AccountState = {
@@ -27,6 +28,23 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const subscription = AppState.addEventListener('change', (state) => state === 'active' && refresh());
     return () => subscription.remove();
   }, [refresh]);
+
+  // RevenueCat tells the app when the plan changes outside it (a renewal, an expiry, a refund, a
+  // purchase on another device). When what it says differs from the server's answer, the server
+  // asks the store again. Matching reports, such as the one sent on start, cost nothing.
+  const pro = useRef<boolean | null>(null);
+  useEffect(() => {
+    pro.current = account ? account.pro : null;
+  }, [account]);
+  const payments = !!account?.payments;
+  useEffect(() => {
+    if (!storeAvailable || !payments) return;
+    return watchCustomerInfo((info) => {
+      if (pro.current !== null && hasPlan(info) !== pro.current) {
+        api.syncAccount().then(setAccount).catch(() => {});
+      }
+    });
+  }, [payments]);
 
   const value = useMemo<AccountState>(
     () => ({

@@ -11,6 +11,7 @@ import { useCatalog } from '@/lib/catalog';
 import { dayKey } from '@/lib/progress';
 import { setDailyReminder } from '@/lib/reminders';
 import { speeds } from '@/lib/speed';
+import { presentCustomerCenter, storeAvailable } from '@/lib/purchases';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import { say, sayNaturally, stopSpeaking } from '@/lib/voice';
@@ -23,8 +24,13 @@ export default function Settings() {
   const [shareStats, setShareStats] = useState(analyticsOn);
   const practice = usePractice();
   const { catalog } = useCatalog();
-  const { account, refresh } = useAccount();
-
+  const { account, refresh, sync } = useAccount();
+  // RevenueCat's Customer Center: cancel, change plan, restore or ask for a refund in the app.
+  // Without a store (web, or a build with no key) Apple's subscription page opens instead.
+  const manageSubscription = () => {
+    if (!storeAvailable) return openSubscriptions();
+    presentCustomerCenter(() => void sync().catch(() => {})).catch(openSubscriptions);
+  };
 
   /** What to say about the natural voice. Nothing until the learner is close to this month's allowance. */
   const voiceNote = () => {
@@ -83,7 +89,7 @@ export default function Settings() {
             <Muted>{account.pro ? 'View your natural-voice allowance.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
           </Card>
         )}
-        {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={openSubscriptions} />}
+        {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={manageSubscription} />}
 
         <Card style={styles.card}>
           <Label>Voice</Label>

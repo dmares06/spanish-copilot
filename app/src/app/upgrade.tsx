@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import RevenueCatUI from 'react-native-purchases-ui';
 
 import { useAccount } from '@/lib/account';
 import { openPrivacy, openTerms } from '@/lib/app';
 import { track } from '@/lib/analytics';
-import { buy, loadOffers, restore, storeAvailable, type Offer, type OfferId } from '@/lib/purchases';
+import { buy, connect, hasPlan, loadOffers, restore, storeAvailable, type Offer, type OfferId } from '@/lib/purchases';
 import { Body, Button, Card, H1, H2, IconButton, Label, Links, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -38,6 +39,7 @@ export default function Upgrade() {
   const [selected, setSelected] = useState<OfferId>('trip');
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [ownScreen, setOwnScreen] = useState(false); // the app's own plans screen, if the RevenueCat paywall can't load
 
   const canBuy = storeAvailable && !!account?.payments;
   // Counted once per visit, with what the free plan had left when it opened.
@@ -81,6 +83,11 @@ export default function Upgrade() {
   const monthly = plans.find((o) => o.id === 'monthly');
   const annual = plans.find((o) => o.id === 'annual');
   const saving = monthly && annual ? Math.round((1 - annual.amount / (monthly.amount * 12)) * 100) : 0;
+
+  // On a phone, free learners get the paywall designed in the RevenueCat dashboard.
+  if (canBuy && account && !account.pro && Platform.OS !== 'web' && !ownScreen) {
+    return <StorePaywall onUnavailable={() => setOwnScreen(true)} />;
+  }
 
   return (
     <Screen>
@@ -174,7 +181,57 @@ export default function Upgrade() {
   );
 }
 
+/**
+ * RevenueCat's paywall for the current offering, as designed in the RevenueCat dashboard. It handles
+ * the purchase and restore itself; afterwards the server is asked what the learner now has.
+ */
+function StorePaywall({ onUnavailable }: { onUnavailable: () => void }) {
+  const { sync } = useAccount();
+  const [ready, setReady] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    connect().then(() => setReady(true)).catch(onUnavailable);
+  }, [onUnavailable]);
+
+  /** After a purchase or restore: the server decides what is unlocked. */
+  const settle = async (bought: boolean) => {
+    setNote(null);
+    try {
+      const fresh = await sync();
+      if (fresh.pro) return router.back();
+      setNote(bought ? "Paid, but it hasn't shown up yet. Close this and tap Restore purchases in a moment." : 'No active plan was found for this Apple account.');
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+  };
+
+  if (!ready) return <Screen style={styles.center}><ActivityIndicator color={color.brand} /></Screen>;
+  return (
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      {!!note && <View style={styles.paywallNote}><Notice text={note} /></View>}
+      <RevenueCatUI.Paywall
+        style={{ flex: 1 }}
+        options={{ displayCloseButton: true }}
+        onPurchaseCompleted={({ storeTransaction }) => {
+          track('purchase_completed', { plan: storeTransaction.productIdentifier });
+          void settle(true);
+        }}
+        onRestoreCompleted={({ customerInfo }) => {
+          track('purchase_restored', { pro: hasPlan(customerInfo) });
+          void settle(false);
+        }}
+        onPurchaseError={() => setNote("The purchase didn't go through. You have not been charged.")}
+        onRestoreError={() => setNote("Couldn't restore purchases. Check your connection and try again.")}
+        onDismiss={() => router.back()}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  center: { justifyContent: 'center', alignItems: 'center' },
+  paywallNote: { padding: space.md },
   bar: { flexDirection: 'row', paddingHorizontal: space.lg, paddingVertical: space.sm },
   content: { paddingHorizontal: space.xl, paddingBottom: space.xl, gap: space.md },
   hero: { fontSize: 56, textAlign: 'center' },

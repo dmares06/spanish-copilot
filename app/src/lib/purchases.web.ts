@@ -8,3 +8,9 @@ const unavailable = () => Promise.reject(new Error('Plans are sold in the phone 
 export const loadOffers = (): Promise<Offer[]> => unavailable();
 export const buy = (_offer: Offer): Promise<boolean> => unavailable();
 export const restore = (): Promise<void> => unavailable();
+export const ENTITLEMENT = 'pro';
+export const connect = (): Promise<void> => unavailable();
+export const hasPlan = (_info: unknown) => false;
+export const customerInfo = () => unavailable();
+export const watchCustomerInfo = (_onChange: (info: never) => void) => () => {};
+export const presentCustomerCenter = (_onChange: () => void): Promise<void> => unavailable();
