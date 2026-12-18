@@ -390,7 +390,8 @@ app.post('/v1/transcribe', async (c) => {
 app.post('/v1/speech', async (c) => {
   const req = await read(c.req.raw, SpeechRequest);
   const voice = VOICE_BY_ID.get(req.voice);
-  if (!voice || !LANGUAGE_BY_CODE.has(req.language)) fail(404, 'Unknown voice or language.');
+  // English is allowed too: the word coach gives its tips in English.
+  if (!voice || (req.language !== 'en' && !LANGUAGE_BY_CODE.has(req.language))) fail(404, 'Unknown voice or language.');
   if (NO_NATURAL_VOICE.has(req.language)) fail(404, 'Natural voices are not available in this language yet.');
 
   const user = c.get('user');

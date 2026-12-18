@@ -445,6 +445,13 @@ describe('natural voice', () => {
     expect(voiceCalls[0].body).toMatchObject({ text: 'Buenas tardes.', language_code: 'es', voice_settings: { speed: 0.8 } });
   });
 
+  it('speaks English coaching too, but no language outside the catalog', async () => {
+    const token = await session();
+    expect((await post('/v1/speech', { ...LINE, text: 'Nice work!', language: 'en' }, token)).status).toBe(200);
+    expect(voiceCalls.at(-1)?.body).toMatchObject({ text: 'Nice work!', language_code: 'en' });
+    expect((await post('/v1/speech', { ...LINE, language: 'xx' }, token)).status).toBe(404);
+  });
+
   it('stops at the monthly allowance without affecting others', async () => {
     const token = await session();
     const statuses = [];

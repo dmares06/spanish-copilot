@@ -4,7 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { XP } from '@/lib/progress';
 import { useStore } from '@/lib/store';
 import type { Phrase } from '@/lib/types';
-import { say } from '@/lib/voice';
+import { useSpeaker } from '@/lib/speaker';
 
 import { Body, Button, H1, IconButton, Label, Muted, ProgressBar, Screen } from './kit';
 import { color, radius, space } from './theme';
@@ -39,11 +39,12 @@ export function Quiz({ items, locale, onClose }: { items: Phrase[]; locale: stri
   const [picked, setPicked] = useState<string | null>(null);
   const [correct, setCorrect] = useState(0);
   const question = questions[index];
+  const speak = useSpeaker();
 
   const pick = (choice: Phrase) => {
     if (picked) return;
     setPicked(choice.text);
-    say(question.answer.text, locale);
+    speak(question.answer.text);
     if (choice.text === question.answer.text) {
       setCorrect((n) => n + 1);
       earn(XP.quiz);

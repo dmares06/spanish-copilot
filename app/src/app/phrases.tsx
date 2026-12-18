@@ -5,7 +5,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { compareSpeech, isDue } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
 import { useStore, type SavedPhrase } from '@/lib/store';
-import { say, useVoiceInput } from '@/lib/voice';
+import { useSpeaker } from '@/lib/speaker';
+import { useVoiceInput } from '@/lib/voice';
 import { Body, Button, Card, H1, H2, IconButton, Label, Muted, Notice, Screen } from '@/ui/kit';
 import { PhraseRow } from '@/ui/PhraseRow';
 import { color, space } from '@/ui/theme';
@@ -70,7 +71,7 @@ type ReviewProps = { phrase: SavedPhrase; left: number; locale: string; language
 
 /** Shows the meaning; the learner says the phrase; we show which parts were heard. */
 function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }: ReviewProps) {
-  const pace = usePractice()?.level.speech_rate;
+  const speak = useSpeaker();
   const { gradePhrase } = useStore();
   const [result, setResult] = useState<ReturnType<typeof compareSpeech> | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -113,7 +114,7 @@ function ReviewCard({ phrase, left, locale, languageCode, byCharacter, onNext }:
           )}
           {phrase.romanization ? <Muted style={{ fontStyle: 'italic' }}>{phrase.romanization}</Muted> : null}
           {result && <Muted>{result.score >= PASS ? 'Clear. Every part was understood.' : 'Green was understood. Listen and try the red parts again.'}</Muted>}
-          <Button kind="ghost" title="🔊 Hear it" disabled={voice.state !== 'idle'} onPress={() => say(phrase.text, locale, pace)} style={styles.hear} />
+          <Button kind="ghost" title="🔊 Hear it" disabled={voice.state !== 'idle'} onPress={() => speak(phrase.text)} style={styles.hear} />
         </View>
       )}
 

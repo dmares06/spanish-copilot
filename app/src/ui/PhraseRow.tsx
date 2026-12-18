@@ -1,11 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useAccount } from '@/lib/account';
-import { useCatalog } from '@/lib/catalog';
-import { usePractice } from '@/lib/selectors';
+import { useSpeaker } from '@/lib/speaker';
 import { useStore } from '@/lib/store';
 import type { Phrase } from '@/lib/types';
-import { chooseVoice, say, sayNaturally } from '@/lib/voice';
 
 import { IconButton } from './kit';
 import { color, radius, space } from './theme';
@@ -23,17 +20,10 @@ type Props = {
 /** A phrase with its meaning, a button to hear it, and a button to keep it for review. */
 export function PhraseRow({ phrase, locale, rate, example, selected, onSelect, hideMeaning }: Props) {
   const { state, savePhrase, removePhrase } = useStore();
-  const { catalog } = useCatalog();
-  const { account, setVoiceLeft } = useAccount();
-  const practice = usePractice();
+  const speak = useSpeaker();
   const saved = state.phrases.some((p) => p.language === state.language && p.text === phrase.text);
 
-  const hear = () => {
-    const pace = rate ?? practice?.level.speech_rate;
-    const voice = practice?.language.natural_voice ? chooseVoice(state.voice, undefined, catalog?.voices ?? []) : null;
-    if (!voice || account?.voice_left === 0 || !practice) return say(phrase.text, locale, pace);
-    sayNaturally(phrase.text, voice, practice.language.code, locale, pace).then((left) => left !== null && setVoiceLeft(left));
-  };
+  const hear = () => speak(phrase.text, { rate });
 
   return (
     <View style={[styles.row, selected && styles.selected]}>

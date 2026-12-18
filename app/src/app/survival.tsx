@@ -7,7 +7,8 @@ import { api } from '@/lib/api';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import type { SurvivalPhrase } from '@/lib/types';
-import { say, stopSpeaking } from '@/lib/voice';
+import { useSpeaker } from '@/lib/speaker';
+import { stopSpeaking } from '@/lib/voice';
 import { Body, Button, Card, Chip, H2, IconButton, Label, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -22,6 +23,7 @@ export default function Survival() {
 
 function PocketCard({ practice }: { practice: NonNullable<ReturnType<typeof usePractice>> }) {
   const { state, savePhrase, removePhrase } = useStore();
+  const speak = useSpeaker();
   const [items, setItems] = useState<SurvivalPhrase[] | null>(null);
   const [offlineReady, setOfflineReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,8 +82,8 @@ function PocketCard({ practice }: { practice: NonNullable<ReturnType<typeof useP
 
   const isSaved = (text: string) => state.phrases.some((p) => p.language === state.language && p.text === text);
 
-  // Pocket phrases should play without a network request or a paid voice credit.
-  const speakPhrase = (text: string) => say(text, practice.country.locale, practice.level.speech_rate);
+  // The natural voice when online; offline, the phone's voice takes over by itself.
+  const speakPhrase = (text: string) => speak(text);
 
   return (
     <Screen>
