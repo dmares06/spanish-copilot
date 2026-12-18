@@ -21,6 +21,11 @@ const client = KEY
     })
   : null;
 
+// In development, say loudly that events are going nowhere. Release builds stay quiet and send nothing.
+if (!KEY && __DEV__) {
+  console.error('EXPO_PUBLIC_POSTHOG_KEY variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once EXPO_PUBLIC_POSTHOG_KEY is configured');
+}
+
 type Value = string | number | boolean | null;
 
 /** Every event the app sends, with its properties. Keep this list small and stable: charts depend on the names. */
