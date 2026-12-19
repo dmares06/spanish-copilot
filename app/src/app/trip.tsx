@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { track } from '@/lib/analytics';
 import { useCatalog } from '@/lib/catalog';
 import { upsertPlace, type SavedPlace } from '@/lib/places';
 import { usePractice } from '@/lib/selectors';
@@ -54,6 +55,7 @@ export default function Trip() {
       destination: cleanDest,
       date: cleanDate,
     };
+    track('trip_set', { days_until: daysUntil(cleanDate) });
     set({
       trip: { ...activeTrip, destination: cleanDest, date: cleanDate, language: place.language, country: place.country },
       places: upsertPlace(state.places, place),

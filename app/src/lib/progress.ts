@@ -3,16 +3,17 @@
  * scheduling and the "say it" check. Pure functions, no imports, so they are easy to test.
  */
 
-export const XP = { goal: 10, finishPerDifficulty: 20, noHints: 10, daily: 50, custom: 20, review: 2, quiz: 2 } as const;
+export const XP = { goal: 10, finishPerDifficulty: 20, noHints: 10, daily: 50, custom: 20, review: 2, quiz: 2, twist: 30 } as const;
 
+/** Each rank up to Regular opens something new to play. The ones after are titles to earn. */
 export const RANKS = [
-  { name: 'Tourist', emoji: '🧳', xp: 0 },
-  { name: 'Explorer', emoji: '🧭', xp: 100 },
-  { name: 'Traveler', emoji: '🎒', xp: 300 },
-  { name: 'Regular', emoji: '☕', xp: 700 },
-  { name: 'Insider', emoji: '🗝️', xp: 1500 },
-  { name: 'Local', emoji: '🏡', xp: 3000 },
-  { name: 'Legend', emoji: '👑', xp: 6000 },
+  { name: 'Tourist', emoji: '🧳', xp: 0, perk: '' },
+  { name: 'Explorer', emoji: '🧭', xp: 100, perk: 'Twist challenges: replay a scene where something goes wrong' },
+  { name: 'Traveler', emoji: '🎒', xp: 300, perk: 'Every intermediate situation opens' },
+  { name: 'Regular', emoji: '☕', xp: 700, perk: 'Every advanced situation opens' },
+  { name: 'Insider', emoji: '🗝️', xp: 1500, perk: '' },
+  { name: 'Local', emoji: '🏡', xp: 3000, perk: '' },
+  { name: 'Legend', emoji: '👑', xp: 6000, perk: '' },
 ] as const;
 
 /** The learner's rank, the next one (if any) and progress toward it from 0 to 1. */
@@ -31,15 +32,78 @@ export function starsFor(goalsDone: number, goalCount: number, hintsUsed: number
   return goalsDone > 0 ? 1 : 0;
 }
 
-export function xpFor(o: { goalsDone: number; goalCount: number; difficulty: number; hintsUsed: number; isDaily: boolean; isCustom: boolean }) {
+export function xpFor(o: { goalsDone: number; goalCount: number; difficulty: number; hintsUsed: number; isDaily: boolean; isCustom: boolean; twist?: boolean }) {
   if (o.isCustom) return XP.custom + (o.hintsUsed === 0 ? XP.noHints : 0);
   const finished = o.goalsDone >= o.goalCount;
   return (
     o.goalsDone * XP.goal +
     (finished ? XP.finishPerDifficulty * o.difficulty : 0) +
     (finished && o.hintsUsed === 0 ? XP.noHints : 0) +
-    (finished && o.isDaily ? XP.daily : 0)
+    (finished && o.isDaily ? XP.daily : 0) +
+    (finished && o.twist ? XP.twist : 0)
   );
+}
+
+// ── The path: which situations are open ──────────────────────────────────────
+/** Scenes with 2+ stars one step easier, in the same category, that open the next step. */
+export const UNLOCK_AFTER = 2;
+
+/** The hardest difficulty a rank opens everywhere: Traveler opens intermediate, Regular advanced. */
+export function rankOpensDifficulty(xp: number): 1 | 2 | 3 {
+  return xp >= RANKS[3].xp ? 3 : xp >= RANKS[2].xp ? 2 : 1;
+}
+
+type PathScene = { id: string; category: string; difficulty: number };
+
+/**
+ * How many more scenes one step easier, in the same category, need 2 stars before this one opens.
+ * 0 means it is open. Scenes at or below the learner's level, or opened by their rank, are always open.
+ */
+export function scenesToUnlock(scene: PathScene, all: readonly PathScene[], starsOf: (id: string) => number, levelDifficulty: number, xp: number): number {
+  if (scene.difficulty <= Math.max(levelDifficulty, rankOpensDifficulty(xp))) return 0;
+  const below = all.filter((s) => s.category === scene.category && s.difficulty === scene.difficulty - 1);
+  const earned = below.filter((s) => starsOf(s.id) >= 2).length;
+  return Math.max(0, Math.min(UNLOCK_AFTER, below.length) - earned);
+}
+
+/** Scenes in `scene`'s category that a new star count for it opens. */
+export function newlyUnlocked<S extends PathScene>(scene: PathScene, stars: number, all: readonly S[], starsOf: (id: string) => number, levelDifficulty: number, xp: number, xpAfter: number): S[] {
+  const after = (id: string) => (id === scene.id ? Math.max(stars, starsOf(id)) : starsOf(id));
+  return all.filter((s) =>
+    s.category === scene.category && s.difficulty > scene.difficulty &&
+    scenesToUnlock(s, all, starsOf, levelDifficulty, xp) > 0 && scenesToUnlock(s, all, after, levelDifficulty, xpAfter) === 0);
+}
+
+/** A twist (a complication mid-conversation) opens for a scene once it has 2 stars, from the Explorer rank on. */
+export function twistOpen(xp: number, stars: number): boolean {
+  return xp >= RANKS[1].xp && stars >= 2;
+}
+
+// ── Skill over time ──────────────────────────────────────────────────────────
+/** One finished conversation, kept to show the learner how they are improving. */
+export type LogEntry = { day: string; hints: number; goals: number; total: number; solo: boolean };
+const LOG_FIRST = 5; // the first conversations are kept for good, as the baseline
+export const LOG_SIZE = 30;
+
+/** Adds a conversation, keeping the first few for good and a window of the most recent. */
+export function appendLog(log: readonly LogEntry[], entry: LogEntry): LogEntry[] {
+  const next = [...log, entry];
+  if (next.length > LOG_SIZE) next.splice(LOG_FIRST, next.length - LOG_SIZE);
+  return next;
+}
+
+/** First conversations against the latest ones: hints per conversation and goals met. Null until there are enough to compare. */
+export function skillTrend(log: readonly LogEntry[]) {
+  if (log.length < 4) return null;
+  const size = Math.min(LOG_FIRST, Math.floor(log.length / 2));
+  const summary = (part: readonly LogEntry[]) => {
+    const total = part.reduce((n, e) => n + e.total, 0);
+    return {
+      hints: part.reduce((n, e) => n + e.hints, 0) / part.length,
+      goals: total ? part.reduce((n, e) => n + Math.min(e.goals, e.total), 0) / total : 1,
+    };
+  };
+  return { first: summary(log.slice(0, size)), recent: summary(log.slice(-size)), conversations: log.length };
 }
 
 /** Local calendar day as YYYY-MM-DD. */

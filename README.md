@@ -6,10 +6,12 @@ Learn a language by having the conversations you'll actually have. Pick a real s
 - **20 languages, 55 countries**: the character speaks the way people do there
 - **Voice first**: speak, hear the reply, tap for meaning; typing is the fallback
 - **Mission, stars, XP, ranks, streak, scene of the day**
+- **A path to climb**: harder situations in a category open after two easier ones there earn 2 stars (or with your level, or the Traveler and Regular ranks). Each scene has three marks of mastery: stars, 🎯 Solo (every goal, no hints) and 🌀 Twist (from the Explorer rank, the character brings in a complication). The progress screen shows hints per conversation falling over time and the situations you handle on your own
 - **The 1,000 words**: a bank of the most useful words and expressions; look them up, quiz yourself, or pick up to five and have a conversation built around them
 - **Phrasebook with spaced review**, a say-it-out-loud check, and a quick quiz after each scene
 - **Daily reminder**; no account needed
-- **Free plan and paid plans**: one conversation a day free; subscriptions, a 30-day trip pass and voice top-ups through the App Store
+- **Usage analytics** with PostHog (events only, never what is said; can be switched off in Settings). The event list is in `app/src/lib/analytics.ts`
+- **Free plan and paid plans**: three conversations on the first day, then one a day free; subscriptions, a 30-day trip pass and voice top-ups through the App Store
 
 **Launching?** Follow [LAUNCH.md](LAUNCH.md).
 
@@ -44,9 +46,9 @@ Scenario text is written once in English. When a scene starts, the model localiz
 
 | | Free | Paid |
 |---|---|---|
-| Conversations started per day | 1 | no fixed number |
-| Model calls per day | 50 | 300 (a conversation uses about 25) |
-| Natural-voice replies per month | 10 | 600, then top-ups, then the phone's voice |
+| Conversations started per day | 1 (3 on the first day) | no fixed number |
+| Model calls per day | 50 (100 on the first day) | 300 (a conversation uses about 25) |
+| Natural-voice replies per month | 10 (+20 in the first month) | 600, then top-ups, then the phone's voice |
 
 On top of these are ceilings for everyone together, which cap what a day can cost. Free users draw from their own pool, so they can never use up what paying users need.
 

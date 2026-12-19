@@ -99,3 +99,49 @@ test('daily credit requires all goals and only applies once on a planned scene',
   assert.equal(earnsDailyBonus('hotel', plan, '', 3, 3), true);
   assert.equal(earnsDailyBonus('hotel', plan, '2026-12-14', 3, 3, '2026-12-14'), false);
 });
+
+test('the path opens harder scenes after two easier ones in the category get two stars', async () => {
+  const { scenesToUnlock, newlyUnlocked } = await import('./progress.ts');
+  const all = [
+    { id: 'a', category: 'food', difficulty: 1 },
+    { id: 'b', category: 'food', difficulty: 1 },
+    { id: 'c', category: 'food', difficulty: 1 },
+    { id: 'd', category: 'food', difficulty: 2 },
+    { id: 'e', category: 'food', difficulty: 3 },
+    { id: 'x', category: 'travel', difficulty: 2 },
+  ];
+  const stars: Record<string, number> = { a: 2 };
+  const starsOf = (id: string) => stars[id] ?? 0;
+  assert.equal(scenesToUnlock(all[0], all, starsOf, 1, 0), 0); // at the learner's level
+  assert.equal(scenesToUnlock(all[3], all, starsOf, 1, 0), 1);
+  assert.equal(scenesToUnlock(all[4], all, starsOf, 1, 0), 1); // only one scene at difficulty 2
+  assert.equal(scenesToUnlock(all[5], all, starsOf, 1, 0), 0); // no easier scene in its category
+  assert.equal(scenesToUnlock(all[3], all, starsOf, 2, 0), 0); // intermediate learners start there
+  assert.equal(scenesToUnlock(all[4], all, starsOf, 1, 300), 1); // Traveler opens intermediate only
+  assert.equal(scenesToUnlock(all[4], all, starsOf, 1, 700), 0); // Regular opens advanced
+  assert.deepEqual(newlyUnlocked(all[1], 3, all, starsOf, 1, 0, 50).map((s) => s.id), ['d']);
+  assert.deepEqual(newlyUnlocked(all[1], 1, all, starsOf, 1, 0, 50), []);
+});
+
+test('twists open at Explorer for scenes with two stars, and pay a bonus', async () => {
+  const { twistOpen, xpFor, XP } = await import('./progress.ts');
+  assert.equal(twistOpen(99, 3), false);
+  assert.equal(twistOpen(100, 1), false);
+  assert.equal(twistOpen(100, 2), true);
+  const base = { goalsDone: 3, goalCount: 3, difficulty: 1, hintsUsed: 1, isDaily: false, isCustom: false };
+  assert.equal(xpFor({ ...base, twist: true }) - xpFor(base), XP.twist);
+});
+
+test('the skill log keeps the first conversations and compares them with the latest', async () => {
+  const { appendLog, skillTrend, LOG_SIZE } = await import('./progress.ts');
+  let log: ReturnType<typeof appendLog> = [];
+  for (let i = 0; i < 40; i++) log = appendLog(log, { day: String(i), hints: i < 5 ? 4 : 0, goals: 3, total: 3, solo: i >= 5 });
+  assert.equal(log.length, LOG_SIZE);
+  assert.equal(log[0].day, '0');
+  assert.equal(log[4].day, '4');
+  assert.equal(log[5].day, '15');
+  const trend = skillTrend(log);
+  assert.equal(trend?.first.hints, 4);
+  assert.equal(trend?.recent.hints, 0);
+  assert.equal(skillTrend(log.slice(0, 3)), null);
+});

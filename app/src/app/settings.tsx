@@ -1,13 +1,17 @@
 import { router } from 'expo-router';
 import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useState } from 'react';
+
 import { useAccount } from '@/lib/account';
+import { analyticsAvailable, analyticsOn, resetAnalytics, setAnalytics } from '@/lib/analytics';
 import { api } from '@/lib/api';
 import { APP_NAME, APP_VERSION, openPrivacy, openSubscriptions, openSupport, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
 import { dayKey } from '@/lib/progress';
 import { setDailyReminder } from '@/lib/reminders';
 import { speeds } from '@/lib/speed';
+import { presentCustomerCenter, storeAvailable } from '@/lib/purchases';
 import { usePractice } from '@/lib/selectors';
 import { useStore } from '@/lib/store';
 import { say, sayNaturally, stopSpeaking } from '@/lib/voice';
@@ -17,10 +21,16 @@ import { space } from '@/ui/theme';
 
 export default function Settings() {
   const { state, set, reset } = useStore();
+  const [shareStats, setShareStats] = useState(analyticsOn);
   const practice = usePractice();
   const { catalog } = useCatalog();
-  const { account, refresh } = useAccount();
-
+  const { account, refresh, sync } = useAccount();
+  // RevenueCat's Customer Center: cancel, change plan, restore or ask for a refund in the app.
+  // Without a store (web, or a build with no key) Apple's subscription page opens instead.
+  const manageSubscription = () => {
+    if (!storeAvailable) return openSubscriptions();
+    presentCustomerCenter(() => void sync().catch(() => {})).catch(openSubscriptions);
+  };
 
   /** What to say about the natural voice. Nothing until the learner is close to this month's allowance. */
   const voiceNote = () => {
@@ -41,6 +51,7 @@ export default function Settings() {
     await setDailyReminder(null, dayKey()).catch(() => {});
     await api.deleteAccount();
     await reset();
+    resetAnalytics();
     refresh();
     router.replace('/onboarding');
   };
@@ -78,7 +89,7 @@ export default function Settings() {
             <Muted>{account.pro ? 'View your natural-voice allowance.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
           </Card>
         )}
-        {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={openSubscriptions} />}
+        {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={manageSubscription} />}
 
         <Card style={styles.card}>
           <Label>Voice</Label>
@@ -149,6 +160,13 @@ export default function Settings() {
             What you say and type is sent to AI services to run the conversation, and is not stored. Your progress and saved phrases are kept only on
             this device. There is no account.
           </Muted>
+          {analyticsAvailable && <>
+            <Muted>Anonymous usage stats (which screens and features are used, never what you say) help improve the app.</Muted>
+            <View style={styles.chips}>
+              <Chip title="Share usage stats" selected={shareStats} onPress={() => { setShareStats(true); void setAnalytics(true); }} />
+              <Chip title="Don't share" selected={!shareStats} onPress={() => { setShareStats(false); void setAnalytics(false); }} />
+            </View>
+          </>}
           <Button title="Delete my data" kind="danger" onPress={confirmErase} />
         </Card>
 
