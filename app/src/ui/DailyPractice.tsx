@@ -32,7 +32,7 @@ export function PracticeWeek({ today }: { today: string }) {
   const hint = protectedToday ? 'Rest day used' : practicedToday ? 'Done today' : 'Practice today';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title + ', ' + days.filter(d => d.practiced).length + ' of the last 7 days. View progress and reminders'}
-      onPress={() => { tap(); router.push('/progress'); }} style={styles.week}>
+      onPress={() => { tap(); router.push('/me'); }} style={styles.week}>
       <View style={styles.row}>
         <Body style={styles.strong}>{title}</Body>
         <Muted>{hint} ›</Muted>

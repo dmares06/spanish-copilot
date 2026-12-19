@@ -9,6 +9,7 @@ import type { Speed } from './speed';
 import { describeLearner, track } from './analytics';
 import { useCatalog } from './catalog';
 import { api } from './api';
+import { rankCheer } from './badges';
 import { hydratePlaces, type PlaceTrip, type SavedPlace } from './places';
 import { appendLog, bumpStreak, dayKey, gradeCard, newCard, rankFor, XP, type Card, type LogEntry, type Streak } from './progress';
 import { schedulePractice } from './reminders';
@@ -47,6 +48,10 @@ export type AppState = {
   trip: TripPlan | null;
   places: SavedPlace[]; // language + country setups the learner can switch between
   log: LogEntry[]; // finished conversations, to show the learner how they are improving
+  conversations?: number; // conversations finished, ever (older installs: counted from `scenes`)
+  bestStreak?: number; // the longest run of practice days
+  badges?: Record<string, string>; // badge id -> the day it was earned
+  cheer?: string[]; // badges and ranks earned but not celebrated yet
 };
 
 const INITIAL: AppState = {
@@ -84,6 +89,10 @@ type Store = {
 const StoreContext = createContext<Store | null>(null);
 
 export const sceneKey = (language: string, scenarioId: string) => `${language}:${scenarioId}`;
+
+/** Conversations finished. Installs from before this was counted add up their plays (a trip plan keeps a second copy, left out). */
+export const conversationsIn = (s: Pick<AppState, 'conversations' | 'scenes'>) =>
+  s.conversations ?? Object.entries(s.scenes).reduce((n, [key, record]) => n + (key.startsWith('trip-') ? 0 : record.plays), 0);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(INITIAL);
@@ -140,7 +149,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready) return;
     describeLearner({ language: state.language, country: state.country, level: state.level, rank: rank.name, has_trip: hasTrip });
-    if (lastRankXp.current !== null && rank.xp > lastRankXp.current) track('rank_up', { rank: rank.name, xp: state.xp });
+    if (lastRankXp.current !== null && rank.xp > lastRankXp.current) {
+      track('rank_up', { rank: rank.name, xp: state.xp });
+      setState((s) => ({ ...s, cheer: [...(s.cheer ?? []), rankCheer(rank.name)] }));
+    }
     lastRankXp.current = rank.xp;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- xp is only reported alongside a new rank
   }, [ready, state.language, state.country, state.level, rank, hasTrip]);
@@ -190,6 +202,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             dailyDone: isDaily ? dayKey() : s.dailyDone,
             scenes,
             log: total > 0 ? appendLog(s.log, { day: dayKey(), hints, goals, total, solo: independent }) : s.log,
+            conversations: conversationsIn(s) + 1,
           };
         }),
 
