@@ -95,16 +95,17 @@ const COUNT_TURN =
   'insert into usage (user_id, day, turns) values (?, ?, 1) on conflict (user_id, day) do update set turns = turns + 1 returning turns';
 
 /**
- * Counts one model call against the user's daily allowance, then against the ceilings for everyone
- * together. A request the user's own limit refuses never reaches the shared counters, so nobody
+ * Counts one model call against the user's allowance (paid: per month, so a busy weekend is fine;
+ * free: per day), then against the daily ceilings for everyone together. A request the user's own limit refuses never reaches the shared counters, so nobody
  * can fill them with refused requests.
  */
 export async function useTurn(env: Env, user: string, account: Account): Promise<void> {
   const count = env.DB.prepare(COUNT_TURN);
   const day = today();
-  const mine = (await count.bind(user, day).first<number>('turns')) ?? 0;
+  // A paid user's counter is kept per month ("2026-12"), a free user's per day ("2026-12-19").
+  const mine = (await count.bind(user, account.pro ? day.slice(0, 7) : day).first<number>('turns')) ?? 0;
   if (account.pro) {
-    if (mine > Number(env.TURNS_PER_DAY)) fail(429, "You've reached today's practice limit. Come back tomorrow!");
+    if (mine > Number(env.TURNS_PER_MONTH)) fail(429, "You've reached this month's practice limit. It resets on the 1st.");
   } else if (mine > (await freeAllowance(env, user)).turns) {
     fail(402, "That's today's free practice. Upgrade to keep going, or come back tomorrow.", 'upgrade');
   }
@@ -207,11 +208,11 @@ export async function allowanceLeft(env: Env, user: string, account: Account): P
   };
 }
 
-/** Removes counters from previous days and months (run daily). */
+/** Removes counters from previous months (run daily). This month's are kept: paid allowances are monthly. */
 export async function forgetOldUsage(env: Env): Promise<void> {
   const day = today();
   await env.DB.batch([
-    env.DB.prepare('delete from usage where day < ?').bind(day),
+    env.DB.prepare('delete from usage where day < ?').bind(day.slice(0, 7)),
     env.DB.prepare('delete from voice_usage where period < ?').bind(day.slice(0, 7)),
   ]);
 }

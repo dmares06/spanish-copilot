@@ -3,6 +3,7 @@ import { sign } from 'hono/jwt';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import worker from '../src/index';
+import { forgetOldUsage } from '../src/access';
 import { buddy } from '../src/buddies';
 
 const SCENE = { scenario_id: 'pharmacy', language: 'es', country: 'CR', level: 'beginner' };
@@ -409,13 +410,22 @@ describe('vocabulary', () => {
 });
 
 describe('limits', () => {
-  it('stops a user at the daily allowance without affecting others', async () => {
+  it('stops a paying user at the monthly allowance without affecting others', async () => {
     reply = { reply: 'Sí.', translation: 'Yes.' };
     const token = await session();
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, token)).status);
     expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     expect((await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, await session())).status).toBe(200);
+  });
+
+  it('keeps the current month of counters when clearing old ones', async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const insert = env.DB.prepare('insert into usage (user_id, day, turns) values (?, ?, 1)');
+    await env.DB.batch([insert.bind('old', '2000-01'), insert.bind('old', '2000-01-31'), insert.bind('now', month), insert.bind('now', `${month}-01`)]);
+    await forgetOldUsage(env);
+    const left = await env.DB.prepare("select user_id, day from usage where user_id in ('old', 'now') order by day").all();
+    expect(left.results).toEqual([{ user_id: 'now', day: month }, { user_id: 'now', day: `${month}-01` }]);
   });
 
   it('stops everyone at the global ceiling', async () => {
@@ -452,6 +462,20 @@ describe('natural voice', () => {
     expect(voiceCalls[0].url).toContain('/text-to-speech/JBFqnCBsd6RMkjVDRZzb');
     expect(voiceCalls[0].key).toBe('test-key');
     expect(voiceCalls[0].body).toMatchObject({ text: 'Buenas tardes.', language_code: 'es', voice_settings: { speed: 0.8 } });
+  });
+
+  it('replays a saved line for free and makes it only once', async () => {
+    const token = await session();
+    const saved = { ...LINE, saved: true };
+    const first = await post('/v1/speech', saved, token);
+    expect([first.status, first.headers.get('X-Voice-Left'), await first.text()]).toEqual([200, '2', 'mp3-bytes']);
+    const again = await post('/v1/speech', saved, await session()); // someone else
+    expect([again.status, again.headers.get('X-Voice-Left'), await again.text()]).toEqual([200, null, 'mp3-bytes']);
+    expect(voiceCalls).toHaveLength(1);
+    // A different speed is a different recording; a line that isn't saved always costs one reply.
+    expect((await post('/v1/speech', { ...saved, speed: 1 }, token)).headers.get('X-Voice-Left')).toBe('1');
+    expect((await post('/v1/speech', LINE, token)).headers.get('X-Voice-Left')).toBe('0');
+    expect(voiceCalls).toHaveLength(3);
   });
 
   it('speaks English coaching too, but no language outside the catalog', async () => {

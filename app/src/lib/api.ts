@@ -118,11 +118,13 @@ export const api = {
     post<{ phrases: SurvivalPhrase[] }>('/v1/survival', { language, country }).then((r) => r.phrases),
 
   /**
-   * A line read by a natural voice, as MP3. `left` is how many such replies remain this month.
+   * A line read by a natural voice, as MP3. `left` is how many such replies remain this month
+   * (null when unknown, as for a saved line, which costs nothing).
+   * `saved` marks a fixed line (a phrase, a word): the server keeps its audio and replays it for free.
    * Fails fast: the caller falls back to the phone's own voice.
    */
-  async speech(text: string, language: string, voice: string, speed: number): Promise<{ audio: ArrayBuffer; left: number | null }> {
-    const response = await request('/v1/speech', asJson({ text, language, voice, speed }), SPEECH_TIMEOUT_MS, true);
+  async speech(text: string, language: string, voice: string, speed: number, saved = false): Promise<{ audio: ArrayBuffer; left: number | null }> {
+    const response = await request('/v1/speech', asJson({ text, language, voice, speed, saved }), SPEECH_TIMEOUT_MS, true);
     const left = Number(response.headers.get('X-Voice-Left') ?? NaN);
     return { audio: await response.arrayBuffer(), left: Number.isFinite(left) ? left : null };
   },

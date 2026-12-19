@@ -138,12 +138,13 @@ export function chooseVoice(setting: string, gender: Voice['gender'] | undefined
  * Says a line with a natural voice. If that isn't possible (offline, allowance used up, service down)
  * the device's voice says it instead, so a conversation never goes silent.
  * Resolves with the natural-voice replies left this month, or null if unknown.
+ * `saved` is for fixed lines (phrases, words), which the server replays for free after the first time.
  */
-export async function sayNaturally(text: string, voice: string, language: string, locale: string, rate = 1, onDone?: () => void): Promise<number | null> {
+export async function sayNaturally(text: string, voice: string, language: string, locale: string, rate = 1, onDone?: () => void, saved = false): Promise<number | null> {
   stopSpeaking();
   const mine = line;
   try {
-    const { audio, left } = await api.speech(text, language, voice, rate);
+    const { audio, left } = await api.speech(text, language, voice, rate, saved);
     if (mine !== line) return left; // something newer is being said
     const source = await audioSource(audio);
     await exclusive(() => enableSpeaker(mine));
