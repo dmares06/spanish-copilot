@@ -2,6 +2,10 @@
  * One way to say anything out loud: the natural voice (ElevenLabs) for every line,
  * and the phone's own voice only when the natural voice can't speak (offline, the month's
  * allowance used up, the service down, or a language it doesn't support).
+ *
+ * These are fixed lines (phrases, words, quiz answers), so the server keeps their audio:
+ * after the first time anyone hears one, it replays for free. A conversation's replies are
+ * spoken elsewhere (useScene) and not kept.
  */
 import { useCallback } from 'react';
 
@@ -24,7 +28,7 @@ const FASTEST = 1.2;
 export function useSpeaker() {
   const { state } = useStore();
   const { catalog } = useCatalog();
-  const { account, setVoiceLeft } = useAccount();
+  const { setVoiceLeft } = useAccount();
   const practice = usePractice();
 
   return useCallback(
@@ -34,12 +38,13 @@ export function useSpeaker() {
       const pace = rate ?? practice.level.speech_rate;
       const natural = english || practice.language.natural_voice;
       const voice = natural ? chooseVoice(state.voice, gender, catalog?.voices ?? []) : null;
-      if (!voice || account?.voice_left === 0) return say(text, locale, pace, onDone);
+      // Tried even with no allowance left: a saved line still plays free. If it isn't saved yet, the phone's voice takes over.
+      if (!voice) return say(text, locale, pace, onDone);
       const speed = Math.min(FASTEST, Math.max(SLOWEST, pace));
-      void sayNaturally(text, voice, english ? 'en' : practice.language.code, locale, speed, onDone).then(
+      void sayNaturally(text, voice, english ? 'en' : practice.language.code, locale, speed, onDone, true).then(
         (left) => left !== null && setVoiceLeft(left),
       );
     },
-    [practice, state.voice, catalog, account?.voice_left, setVoiceLeft],
+    [practice, state.voice, catalog, setVoiceLeft],
   );
 }

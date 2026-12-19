@@ -42,13 +42,13 @@
     "CORS_ORIGINS": "",                 // comma-separated; only needed for the web build of the app
 
     // Paid plan, per user.
-    "TURNS_PER_DAY": "300",             // model calls; a conversation uses about 25
+    "TURNS_PER_MONTH": "2500",          // model calls; a conversation uses about 25, so about 100 a month
     "VOICE_REPLIES_PER_MONTH": "600",   // natural-voice replies; after that the phone's voice is used
 
     // Free plan, per user.
     "FREE_SCENES_PER_DAY": "1",
     "FREE_TURNS_PER_DAY": "50",
-    "FREE_VOICE_REPLIES_PER_MONTH": "10",
+    "FREE_VOICE_REPLIES_PER_MONTH": "30",  // replaying a saved phrase does not count
 
     // Ceilings for everyone together: the most a day can cost. Raise them as paying users grow.
     // Free users also have their own pool, so they can never use up what paying users need.

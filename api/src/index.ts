@@ -75,6 +75,7 @@ const SpeechRequest = z.object({
   language: z.string().max(8),
   voice: z.string().max(20),
   speed: z.number().min(0.7).max(1.2).default(1),
+  saved: z.boolean().default(false), // a fixed line (phrase, word): keep the audio and replay it for everyone
 });
 type SceneRequest = z.output<typeof SceneRequest>;
 
@@ -387,6 +388,12 @@ app.post('/v1/transcribe', async (c) => {
   return c.json({ text: await transcribe(c.env, audio, language) });
 });
 
+/** Names one line as one voice says it. A change of model gives new names, so old audio is never replayed. */
+async function speechKey(...parts: (string | number)[]): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(parts)));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 app.post('/v1/speech', async (c) => {
   const req = await read(c.req.raw, SpeechRequest);
   const voice = VOICE_BY_ID.get(req.voice);
@@ -394,11 +401,22 @@ app.post('/v1/speech', async (c) => {
   if (!voice || (req.language !== 'en' && !LANGUAGE_BY_CODE.has(req.language))) fail(404, 'Unknown voice or language.');
   if (NO_NATURAL_VOICE.has(req.language)) fail(404, 'Natural voices are not available in this language yet.');
 
+  // A saved line is replayed for free; it counts against the allowance only the first time anyone hears it.
+  const key = req.saved ? await speechKey(c.env.TTS_MODEL, voice.id, req.language, req.speed, req.text) : null;
+  if (key) {
+    const saved = await c.env.DB.prepare('select audio from saved_speech where key = ?').bind(key).first<ArrayBuffer | number[]>('audio');
+    if (saved) return new Response(new Uint8Array(saved), { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
+  }
+
   const user = c.get('user');
   const receipt = await useVoiceReply(c.env, user, c.get('account'));
+  const headers = { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(receipt.left) };
   try {
     const audio = await speak(c.env, req.text, voice, req.language, req.speed);
-    return new Response(audio, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(receipt.left) } });
+    if (!key) return new Response(audio, { headers });
+    const bytes = await new Response(audio).arrayBuffer();
+    c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into saved_speech (key, audio) values (?, ?)').bind(key, bytes).run());
+    return new Response(bytes, { headers });
   } catch (error) {
     c.executionCtx.waitUntil(refundVoiceReply(c.env, user, receipt));
     throw error;

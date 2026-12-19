@@ -45,8 +45,10 @@ Scenario text is written once in English. When a scene starts, the model localiz
 | | Free | Paid |
 |---|---|---|
 | Conversations started per day | 1 | no fixed number |
-| Model calls per day | 50 | 300 (a conversation uses about 25) |
-| Natural-voice replies per month | 10 | 600, then top-ups, then the phone's voice |
+| Model calls | 50 a day | 2,500 a month (a conversation uses about 25) |
+| Natural-voice replies per month | 30 | 600, then top-ups, then the phone's voice |
+
+Phrases, words and quiz answers are "saved lines": the server keeps their audio the first time anyone hears one, and replays it for everyone after that without using an allowance. A conversation's replies are not kept.
 
 On top of these are ceilings for everyone together, which cap what a day can cost. Free users draw from their own pool, so they can never use up what paying users need.
 

@@ -92,7 +92,7 @@ export default function Settings() {
                 onPress={() => {
                   set({ voice: v.id });
                   if (practice?.language.natural_voice && account?.voice_left !== 0) {
-                    void sayNaturally(`Hi, I'm ${v.name}.`, v.id, practice.language.code, practice.country.locale, practice.level.speech_rate);
+                    void sayNaturally(`Hi, I'm ${v.name}.`, v.id, practice.language.code, practice.country.locale, practice.level.speech_rate, undefined, true);
                   } else if (practice) {
                     say(`Hi, I'm ${v.name}.`, practice.country.locale, practice.level.speech_rate);
                   }
