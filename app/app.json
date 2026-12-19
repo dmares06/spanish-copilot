@@ -10,7 +10,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.localspeak",
-      "buildNumber": "8",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -61,6 +60,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "owner": "dmares06",
+    "extra": {
+      "eas": {
+        "projectId": "87ff3ede-80e0-40ad-b6da-dd68f91c4cb3"
+      }
     }
   }
 }
