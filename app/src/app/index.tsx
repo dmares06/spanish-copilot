@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 
 import { useAccount } from '@/lib/account';
 import { useCatalog } from '@/lib/catalog';
-import { dailyIndex, isDue, rankFor, XP } from '@/lib/progress';
+import { dailyIndex, isDue, RANKS, rankFor, scenesToUnlock, XP } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
 import { sceneKey, useStore } from '@/lib/store';
 import { daysUntil, TRIP_SCENE_IDS, tripPace, tripReadiness } from '@/lib/trip';
@@ -69,6 +69,9 @@ export default function Home() {
   const daily = catalog.scenarios[dailyIndex(catalog.scenarios.length, today)];
   const due = state.phrases.filter((p) => p.language === state.language && isDue(p.card)).length;
   const starsOf = (s: Scenario) => state.scenes[sceneKey(state.language, s.id)]?.stars ?? 0;
+  const starsById = (id: string) => state.scenes[sceneKey(state.language, id)]?.stars ?? 0;
+  const toUnlock = (s: Scenario) => scenesToUnlock(s, catalog.scenarios, starsById, levelDifficulty, state.xp);
+  const nextPerk = RANKS.find((r) => r.xp > state.xp && r.perk);
 
   const readiness = tripReadiness(state.scenes, state.trip?.planId ?? state.language, state.trip?.ids);
   const tripDays = state.trip ? daysUntil(state.trip.date) : null;
@@ -149,6 +152,12 @@ export default function Home() {
           <Body style={styles.bold}>🗣️  Pocket phrases</Body>
           <Muted>Open to save offline</Muted>
         </Card>
+        {account?.payments && !account.pro && account.first_day && !!account.scenes_left && (
+          <Card style={styles.free}>
+            <Body style={styles.bold}>🎁 Welcome gift: {account.scenes_left} free {account.scenes_left === 1 ? 'conversation' : 'conversations'} left today</Body>
+            <Muted>On your first day you can try more scenes. After today, one free conversation a day.</Muted>
+          </Card>
+        )}
         {account?.payments && !account.pro && (
           <Button title={account.scenes_left ? 'Explore the trip pass' : 'Free practice used · View plans'} kind="secondary" onPress={() => router.push('/upgrade')} />
         )}
@@ -234,6 +243,26 @@ export default function Home() {
           <View style={styles.sceneList}>
             {scenarios.map((item) => {
               const hue = categories.get(item.category)?.hue ?? 20;
+              const need = toUnlock(item);
+              const record = state.scenes[sceneKey(state.language, item.id)];
+              if (need > 0) {
+                return (
+                  <Card key={item.id} style={[styles.scene, styles.locked]} label={`${item.title}, locked`}>
+                    <View style={[styles.sceneIcon, { backgroundColor: color.line }]}>
+                      <Text style={styles.sceneEmoji}>🔒</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Body style={styles.bold} numberOfLines={1}>
+                        {item.title}
+                      </Body>
+                      <Muted numberOfLines={2}>
+                        Get 2★ on {need} more {DIFFICULTY[item.difficulty - 1].toLowerCase()} {need === 1 ? 'scene' : 'scenes'} here to open
+                      </Muted>
+                    </View>
+                    <Text style={[styles.difficulty, { color: tintInk(hue), backgroundColor: tint(hue, 92) }]}>{DIFFICULTY[item.difficulty]}</Text>
+                  </Card>
+                );
+              }
               return (
                 <Card key={item.id} style={styles.scene} onPress={() => open(item.id)} label={`${item.title}, ${DIFFICULTY[item.difficulty]}`}>
                   <View style={[styles.sceneIcon, { backgroundColor: tint(hue) }]}>
@@ -246,7 +275,11 @@ export default function Home() {
                     <Muted numberOfLines={1}>{item.character}</Muted>
                   </View>
                   <View style={styles.sceneMeta}>
-                    <Stars count={starsOf(item)} />
+                    <Text>
+                      <Stars count={starsOf(item)} />
+                      {record?.independent ? ' 🎯' : ''}
+                      {record?.twist ? ' 🌀' : ''}
+                    </Text>
                     <Text style={[styles.difficulty, { color: tintInk(hue), backgroundColor: tint(hue, 92) }]}>{DIFFICULTY[item.difficulty]}</Text>
                   </View>
                 </Card>
@@ -283,6 +316,7 @@ export default function Home() {
             <Text style={styles.xp}>{state.xp} XP</Text>
           </View>
           <ProgressBar value={progress} />
+          {nextPerk && <Muted>Next unlock at {nextPerk.name}: {nextPerk.perk}</Muted>}
         </Card>
         </>}
       </ScrollView>
@@ -320,6 +354,7 @@ const styles = StyleSheet.create({
   catMeta: { fontSize: 12.5, fontWeight: '700' },
   sceneList: { gap: space.sm },
   rank: { gap: space.sm },
+  locked: { opacity: 0.6 },
   rankEmoji: { fontSize: 30 },
   xp: { fontSize: 16, fontWeight: '800', color: color.brand },
   bold: { fontWeight: '800' },

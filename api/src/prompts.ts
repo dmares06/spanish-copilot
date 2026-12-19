@@ -9,6 +9,7 @@ export type Scene = {
   country: Country;
   level: Level;
   name: string; // the character's first name, chosen when the scene started
+  twist?: boolean; // a twist challenge: the character brings in one realistic complication
 };
 
 /** The checklist for a scene: the scenario's goals, or using each chosen word. */
@@ -126,7 +127,9 @@ HOW YOU SPEAK
 - If the learner speaks English, stay in character: answer in very simple ${scene.language.name} as if you understood the gist.
 - Adapt gender and formality to how the learner actually speaks.
 - Keep it suitable for a general audience: nothing sexually explicit, hateful or graphically violent, and no instructions for anything dangerous or illegal. If the learner pushes that way, react as a polite person would and steer back to the situation.
-- After their first answer, ask one realistic follow-up about their choice, timing or a possible complication. Vary the question on repeat visits. Skip this if they already said goodbye.
+${scene.twist
+    ? "- TWIST CHALLENGE: this learner has done this scene before. After their first or second answer, bring in ONE realistic complication that fits the situation and blocks the easy path (for example: what they asked for is sold out, there is a mistake in the price, a delay, a rule they did not expect). Make them deal with it in the language to reach their goals: ask questions, choose an alternative, or negotiate. Stay helpful and realistic, never hostile. Speak at a natural pace."
+    : '- After their first answer, ask one realistic follow-up about their choice, timing or a possible complication. Vary the question on repeat visits. Skip this if they already said goodbye.'}
 - When the learner has done what they came to do and says goodbye, give a short goodbye and end the scene.
 
 Score only the learner's own lines across all turns. Accept equivalent wording and understandable attempts despite small grammatical errors. A single line can meet several goals. Never award credit for your own words or hints.

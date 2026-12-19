@@ -11,7 +11,8 @@ Effective {{DATE}}
 - **The other person's lines.** The text of each reply is sent to a voice provider to be read aloud. We do not store the audio.
 - **Pictures.** To show a photo of something mentioned in a conversation, our server sends a search word such as "coffee" to a photo provider. Your app then loads the photo from that provider, which sees your device's network address, as any website does. Nothing else about you or your conversation is sent.
 - **A random identifier for your install.** It lets usage limits and purchases apply to you. It is not linked to your name, email address, advertising identifier or contacts.
-- **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically.
+- **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically. We also keep the day your install was first seen, because the free plan allows more on that first day.
+- **App usage statistics.** The app reports which features are used, for example that a conversation was started or finished, how many stars it earned, or that the plans screen was opened, along with your device model, operating system and app version. This tells us what to improve. It never includes what you say or type, recordings, or your location. It uses a separate random identifier created by the analytics service. You can turn it off in Settings.
 - **Purchases.** If you buy a plan, Apple processes the payment. We receive which product was bought and when, linked to the random identifier. We never see your card or Apple account details.
 - **Your progress.** Personal streaks, saved phrases, practice goals and listening cards stay on your device. Pronunciation practice sends a selected word to the AI service for a tip and speech to the transcription service.
 - **Optional travel buddy.** If you pair, we link two random installation IDs and keep the latest practice day for each, the latest shared day and the shared streak until either person disconnects or deletes their data. Your buddy sees daily practice status and your shared count. No itinerary, speech or messages are shared with them. Anyone with an unused invite code can join. We store a hash of the code. It expires after 24 hours and is cleared when used, cancelled or during cleanup.
@@ -28,6 +29,7 @@ We do not collect your name, email address, location, contacts or photos. There 
 - **Groq** transcribes speech and generates conversation replies, hints and coaching.
 - **ElevenLabs** turns text into speech.
 - **Pexels** provides the photos.
+- **PostHog** receives the app usage statistics.
 - **RevenueCat** and **Apple** handle purchases.
 
 They process data only to provide these services, under their own terms and privacy policies, and may process it in the United States and other countries.
@@ -39,6 +41,7 @@ Recordings, conversations and audio are processed to answer a request and not st
 ## Your choices
 
 - **Delete your data.** In the app, open Settings and choose "Delete my data". This erases everything on your device and the purchase records tied to your install on our server, and gives your install a new random identifier. The remaining usage counts hold nothing but the old identifier and are deleted automatically. Purchases remain with your Apple account and can be restored.
+- **Usage statistics.** Turn them off in Settings under "Your data". "Delete my data" also starts a new analytics identifier.
 - **Microphone.** You can turn off microphone access in your phone's settings and type instead.
 - **Your rights.** Depending on where you live, you may have the right to access, correct, delete or object to the processing of your personal data. Contact us and we will help. Because we don't know who you are, we may ask for the identifier shown in the app's settings.
 

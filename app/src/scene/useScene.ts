@@ -3,17 +3,19 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAccount } from '@/lib/account';
+import { track } from '@/lib/analytics';
 import { api, ApiError } from '@/lib/api';
 import { useCatalog } from '@/lib/catalog';
-import { earnsDailyBonus, starsFor, xpFor } from '@/lib/progress';
-import { useStore } from '@/lib/store';
+import { earnsDailyBonus, newlyUnlocked, rankFor, starsFor, xpFor } from '@/lib/progress';
+import { sceneKey, useStore } from '@/lib/store';
 import { TRIP_SCENE_IDS } from '@/lib/trip';
 import type { Country, Language, Level, Phrase, Picture, Review, Scenario, SceneRef, SceneStart, Turn } from '@/lib/types';
 import { chooseVoice, discardRecordings, playRecording, say, sayNaturally, stopSpeaking } from '@/lib/voice';
 
 export type Message = Phrase & { id: number; role: 'user' | 'assistant'; correction?: string; pictures?: Picture[]; audioUri?: string };
 export type Phase = 'loading' | 'briefing' | 'talking' | 'results';
-export type Outcome = { isDaily: boolean; stars: number; xp: number; independent: boolean };
+/** `unlocked`: scenes this result opened. `rankUp`: the new rank, if this result reached one. */
+export type Outcome = { isDaily: boolean; stars: number; xp: number; independent: boolean; twist: boolean; unlocked: Scenario[]; rankUp: string | null };
 
 const VOICE_USED_UP = "This month's natural voice is used up, so you'll hear your phone's voice. You can add more in Settings.";
 
@@ -34,6 +36,7 @@ export function useScene({ scenario, custom: described, words, language, country
   const [needsUpgrade, setNeedsUpgrade] = useState(false); // the error is the free plan's limit
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [twist, setTwist] = useState(false); // this attempt is a twist challenge
   const [listenCue, setListenCue] = useState(0); // goes up each time a line has been heard out: the learner's turn
   const nextId = useRef(1);
   const attempt = useRef(0);
@@ -51,8 +54,10 @@ export function useScene({ scenario, custom: described, words, language, country
   const report = useCallback((e: unknown) => {
     if (!alive.current) return;
     setError((e as Error).message);
-    setNeedsUpgrade(e instanceof ApiError && e.code === 'upgrade');
-  }, []);
+    const upgrade = e instanceof ApiError && e.code === 'upgrade';
+    setNeedsUpgrade(upgrade);
+    if (upgrade) track('free_limit_hit', { first_day: !!account?.first_day });
+  }, [account?.first_day]);
   const clearError = useCallback(() => (setError(null), setNeedsUpgrade(false)), []);
 
   // A scene built from chosen words has no description until the API invents its setting.
@@ -68,8 +73,9 @@ export function useScene({ scenario, custom: described, words, language, country
       country: country.id,
       level: level.id,
       name: start?.name ?? '',
+      twist,
     }),
-    [scenario, custom, words, language, country, level, start],
+    [scenario, custom, words, language, country, level, start, twist],
   );
   const history: Turn[] = useMemo(() => messages.map((m) => ({ role: m.role, content: m.text })), [messages]);
 
@@ -104,10 +110,18 @@ export function useScene({ scenario, custom: described, words, language, country
 
   const load = useCallback(() => (clearError(), setPhase('loading'), fetchStart()), [clearError, fetchStart]);
 
+  // Leaving mid-conversation without results counts as abandoning it. The cleanup below reads this.
+  const inProgress = useRef<{ scenario_id: string; turns: number; goals_done: number } | null>(null);
+  const userTurns = messages.filter((m) => m.role === 'user').length;
+  useEffect(() => {
+    inProgress.current = phase === 'talking' && userTurns > 0 ? { scenario_id: scenario?.id ?? 'custom', turns: userTurns, goals_done: goalsDone.length } : null;
+  }, [phase, userTurns, goalsDone.length, scenario]);
+
   useEffect(() => {
     alive.current = true;
     fetchStart();
     return () => {
+      if (inProgress.current && !finished.current) track('scene_abandoned', inProgress.current);
       alive.current = false;
       stopSpeaking();
       discardRecordings(recordings.current);
@@ -115,8 +129,14 @@ export function useScene({ scenario, custom: described, words, language, country
     };
   }, [fetchStart]);
 
-  const begin = useCallback(() => {
+  /** Starts (or restarts) the conversation. `withTwist` makes this attempt a twist challenge. */
+  const begin = useCallback((withTwist = false) => {
     if (!start) return;
+    setTwist(withTwist);
+    track('scene_started', {
+      scenario_id: scenario?.id ?? 'custom', category: scenario?.category ?? 'custom', difficulty: scenario?.difficulty ?? 0,
+      twist: withTwist, kind: scenario ? 'catalog' : words.length ? 'words' : 'custom',
+    });
     attempt.current++;
     finished.current = false;
     clearError();
@@ -130,7 +150,7 @@ export function useScene({ scenario, custom: described, words, language, country
     setReview(null);
     setPhase('talking');
     speak(start.opening.text);
-  }, [start, speak, immersion, clearError]);
+  }, [start, speak, immersion, clearError, scenario, words.length]);
 
   const finish = useCallback(() => {
     if (finished.current || busy || !history.some((turn) => turn.role === 'user')) return;
@@ -141,20 +161,36 @@ export function useScene({ scenario, custom: described, words, language, country
     const isDaily = !!scenario && earnsDailyBonus(scenario.id, plan, state.dailyDone, goalsDone.length, goals.length);
     const result = {
       stars: starsFor(goalsDone.length, goals.length, hintsUsed),
-      xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: goals.length === 0 }),
+      xp: xpFor({ goalsDone: goalsDone.length, goalCount: goals.length, difficulty: scenario?.difficulty ?? 1, hintsUsed, isDaily, isCustom: goals.length === 0, twist }),
     };
+    // What this result opens: harder scenes on the path, and perhaps a new rank.
+    const levelIndex = catalog?.levels.findIndex((l) => l.id === level.id) ?? -1;
+    const starsOf = (id: string) => state.scenes[sceneKey(language.code, id)]?.stars ?? 0;
+    const unlocked = scenario && catalog
+      ? newlyUnlocked(scenario, result.stars, catalog.scenarios, starsOf, levelIndex + 1, state.xp, state.xp + result.xp) : [];
+    const before = rankFor(state.xp).rank;
+    const after = rankFor(state.xp + result.xp).rank;
+    unlocked.forEach((s) => track('scene_unlocked', { scenario_id: s.id, category: s.category, difficulty: s.difficulty }));
 
     setPhase('results');
     const independent = goals.length > 0 && goalsDone.length === goals.length && hintsUsed === 0
       && history.filter(turn => turn.role === 'user').length >= 2;
-    setOutcome({ ...result, independent, isDaily });
+    setOutcome({ ...result, independent, isDaily, twist, unlocked, rankUp: after.xp > before.xp ? after.name : null });
     const missed = goals.findIndex((_, index) => !goalsDone.includes(index + 1));
-    finishScene({ focus: missed < 0 ? undefined : missed, opening: start?.opening, scenarioId: ref.scenario_id, ...result, isDaily, independent });
+    const turns = history.filter((t) => t.role === 'user').length;
+    track('scene_finished', {
+      scenario_id: ref.scenario_id, category: scenario?.category ?? 'custom', difficulty: scenario?.difficulty ?? 0, twist,
+      stars: result.stars, goals_done: goalsDone.length, goal_count: goals.length, hints_used: hintsUsed, turns, independent, xp: result.xp,
+    });
+    finishScene({
+      focus: missed < 0 ? undefined : missed, opening: start?.opening, scenarioId: ref.scenario_id, ...result, isDaily, independent, twist,
+      hints: hintsUsed, goals: goalsDone.length, total: goals.length,
+    });
     api
       .review(ref, history)
       .then((r) => alive.current && current === attempt.current && setReview(r))
       .catch((e) => { if (current === attempt.current) report(e); });
-  }, [busy, scenario, state.trip, start, state.dailyDone, goalsDone, goals, hintsUsed, finishScene, ref, history, report]);
+  }, [busy, scenario, state.trip, start, state.dailyDone, state.scenes, state.xp, catalog, level.id, language.code, goalsDone, goals, hintsUsed, twist, finishScene, ref, history, report]);
 
   // When the scene ends naturally the goodbye is heard first, so results are shown from a
   // callback that runs later. It reaches the newest `finish` through this ref.
@@ -216,7 +252,7 @@ export function useScene({ scenario, custom: described, words, language, country
     playRecording(uri);
   }, []);
 
-  return { tripScene: !!state.trip?.ids?.includes(ref.scenario_id), revealMeaning: () => setHintsUsed(n => n + 1), phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, playMine, clearError };
+  return { ref, twist, tripScene: !!state.trip?.ids?.includes(ref.scenario_id), revealMeaning: () => setHintsUsed(n => n + 1), phase, start, custom, goals, messages, goalsDone, hints, hintsUsed, busy, error, needsUpgrade, outcome, review, listenCue, load, begin, send, askForHints, finish, speak, playMine, clearError };
 }
 
 export type SceneSession = ReturnType<typeof useScene>;

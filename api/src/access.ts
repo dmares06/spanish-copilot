@@ -68,6 +68,28 @@ export async function requireUser(env: Env, authorization: string | undefined): 
   return user;
 }
 
+// ── A new user's first day ───────────────────────────────────────────────────
+const FIRST_SEEN =
+  'insert into first_seen (user_id, day) values (?, ?) on conflict (user_id) do update set day = day returning day';
+
+/** The UTC day the user was first seen, recording today if this is the first time. */
+async function firstSeen(env: Env, user: string): Promise<string> {
+  const day = today();
+  return (await env.DB.prepare(FIRST_SEEN).bind(user, day).first<string>('day')) ?? day;
+}
+
+/** What the free plan allows a user: more on their first day, and extra natural voice in their first month. */
+async function freeAllowance(env: Env, user: string) {
+  const seen = await firstSeen(env, user);
+  const firstDay = seen === today();
+  return {
+    firstDay,
+    scenes: Number(firstDay ? env.FREE_SCENES_FIRST_DAY : env.FREE_SCENES_PER_DAY),
+    turns: Number(firstDay ? env.FREE_TURNS_FIRST_DAY : env.FREE_TURNS_PER_DAY),
+    voice: Number(env.FREE_VOICE_REPLIES_PER_MONTH) + (seen.slice(0, 7) === today().slice(0, 7) ? Number(env.FREE_VOICE_FIRST_MONTH_BONUS) : 0),
+  };
+}
+
 // ── Conversation allowance (per day) ─────────────────────────────────────────
 const COUNT_TURN =
   'insert into usage (user_id, day, turns) values (?, ?, 1) on conflict (user_id, day) do update set turns = turns + 1 returning turns';
@@ -84,7 +106,7 @@ export async function useTurn(env: Env, user: string, account: Account): Promise
   const mine = (await count.bind(user, account.pro ? day.slice(0, 7) : day).first<number>('turns')) ?? 0;
   if (account.pro) {
     if (mine > Number(env.TURNS_PER_MONTH)) fail(429, "You've reached this month's practice limit. It resets on the 1st.");
-  } else if (mine > Number(env.FREE_TURNS_PER_DAY)) {
+  } else if (mine > (await freeAllowance(env, user)).turns) {
     fail(402, "That's today's free practice. Upgrade to keep going, or come back tomorrow.", 'upgrade');
   }
 
@@ -109,9 +131,12 @@ export async function claimScene(env: Env, user: string, account: Account): Prom
   const scenes = await env.DB.prepare(
     'insert into usage (user_id, day, turns, scenes) values (?, ?, 0, 1) on conflict (user_id, day) do update set scenes = scenes + 1 returning scenes',
   ).bind(user, today()).first<number>('scenes');
-  if ((scenes ?? 0) <= Number(env.FREE_SCENES_PER_DAY)) return;
+  const allowance = await freeAllowance(env, user);
+  if ((scenes ?? 0) <= allowance.scenes) return;
   await releaseScene(env, user, account);
-  fail(402, "You've had today's free conversation. Upgrade to keep practicing, or come back tomorrow.", 'upgrade');
+  fail(402, allowance.firstDay
+    ? "You've had today's free conversations. From tomorrow you get one a day, or upgrade to keep practicing now."
+    : "You've had today's free conversation. Upgrade to keep practicing, or come back tomorrow.", 'upgrade');
 }
 
 export async function releaseScene(env: Env, user: string, account: Account): Promise<void> {
@@ -125,7 +150,8 @@ const COUNT_VOICE =
 const SPEND_CREDIT =
   'update accounts set credits_used = credits_used + 1 where user_id = ?1 and credits_used < ?2 * (select count(*) from purchases where user_id = ?1) returning credits_used';
 
-const voiceAllowance = (env: Env, account: Account) => Number(account.pro ? env.VOICE_REPLIES_PER_MONTH : env.FREE_VOICE_REPLIES_PER_MONTH);
+const voiceAllowance = async (env: Env, user: string, account: Account) =>
+  account.pro ? Number(env.VOICE_REPLIES_PER_MONTH) : (await freeAllowance(env, user)).voice;
 
 /** What `useVoiceReply` took, so it can be given back if the reply could not be spoken. */
 export type VoiceReceipt = { left: number; from: 'month' | 'topup'; free: boolean };
@@ -143,7 +169,7 @@ export async function useVoiceReply(env: Env, user: string, account: Account): P
     count.bind(EVERYONE, day),
     ...(free ? [count.bind(FREE_USERS, day)] : []),
   ]);
-  const receipt: VoiceReceipt = { left: voiceAllowance(env, account) - mine.results[0].replies + account.credits, from: 'month', free };
+  const receipt: VoiceReceipt = { left: (await voiceAllowance(env, user, account)) - mine.results[0].replies + account.credits, from: 'month', free };
   const refuse = async (status: 402 | 503, detail: string): Promise<never> => {
     await refundVoiceReply(env, user, receipt);
     return fail(status, detail, 'voice_used_up');
@@ -172,11 +198,13 @@ export async function refundVoiceReply(env: Env, user: string, receipt: VoiceRec
 }
 
 /** What the app shows the learner about their plan. */
-export async function allowanceLeft(env: Env, user: string, account: Account): Promise<{ scenes_left: number | null; voice_left: number }> {
+export async function allowanceLeft(env: Env, user: string, account: Account): Promise<{ scenes_left: number | null; voice_left: number; first_day: boolean }> {
   const used = (await env.DB.prepare('select replies from voice_usage where user_id = ? and period = ?').bind(user, today().slice(0, 7)).first<number>('replies')) ?? 0;
+  const free = await freeAllowance(env, user); // also records when a user is first seen
   return {
-    scenes_left: account.pro ? null : Math.max(0, Number(env.FREE_SCENES_PER_DAY) - (await scenesToday(env, user))),
-    voice_left: Math.max(0, voiceAllowance(env, account) - used) + account.credits,
+    scenes_left: account.pro ? null : Math.max(0, free.scenes - (await scenesToday(env, user))),
+    voice_left: Math.max(0, (account.pro ? Number(env.VOICE_REPLIES_PER_MONTH) : free.voice) - used) + account.credits,
+    first_day: free.firstDay,
   };
 }
 

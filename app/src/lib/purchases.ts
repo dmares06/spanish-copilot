@@ -1,11 +1,14 @@
 /**
  * Buying a plan through the App Store (via RevenueCat).
  *
- * The app only starts purchases and shows prices; the server decides what a purchase unlocks
- * (see api/src/billing.ts). After `buy` or `restore`, call `sync()` from useAccount.
+ * The app starts purchases, shows prices and RevenueCat's paywall and Customer Center; the server
+ * decides what a purchase unlocks (see api/src/billing.ts). After a purchase or restore, call
+ * `sync()` from useAccount. `watchCustomerInfo` does that too when RevenueCat reports a change
+ * made outside the app, such as a renewal, a cancellation or a refund.
  */
 import { Platform } from 'react-native';
-import Purchases, { PURCHASES_ERROR_CODE, type PurchasesPackage } from 'react-native-purchases';
+import Purchases, { LOG_LEVEL, PURCHASES_ERROR_CODE, type CustomerInfo, type PurchasesPackage } from 'react-native-purchases';
+import RevenueCatUI from 'react-native-purchases-ui';
 
 import { api } from './api';
 
@@ -20,16 +23,68 @@ export type Offer = { id: OfferId; price: string; amount: number; currency: stri
 /** False where purchases can't be made (the web build, or a build without a store key). */
 export const storeAvailable = !!API_KEY;
 
+/** The RevenueCat entitlement that the monthly and annual subscriptions grant (see LAUNCH.md). */
+export const ENTITLEMENT = 'pro';
+
 let configuredFor: string | null = null;
 
-/** Connects to the store as this install's anonymous user, so the server can look up what it bought. */
-async function connect(): Promise<void> {
+/**
+ * Connects to the store as this install's anonymous user, so the server can look up what it bought.
+ * Every other call here runs it first, so RevenueCat is always configured before it is used.
+ */
+export async function connect(): Promise<void> {
   if (!API_KEY) throw new Error('Purchases are not available in this version of the app.');
   const user = await api.userId();
   if (configuredFor === user) return;
   if (configuredFor) await Purchases.logIn(user);
-  else Purchases.configure({ apiKey: API_KEY, appUserID: user });
+  else {
+    if (__DEV__) void Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+    Purchases.configure({ apiKey: API_KEY, appUserID: user });
+  }
   configuredFor = user;
+}
+
+/** Whether this customer has the paid plan, as RevenueCat sees it on the device. The server's answer still decides access. */
+export const hasPlan = (info: CustomerInfo) => !!info.entitlements.active[ENTITLEMENT];
+
+/** What RevenueCat knows about this customer now: active entitlements, subscriptions, expiry dates. */
+export async function customerInfo(): Promise<CustomerInfo> {
+  await connect();
+  return Purchases.getCustomerInfo();
+}
+
+/**
+ * Calls `onChange` whenever RevenueCat reports new customer info: a purchase, a renewal, an expiry
+ * or a refund, including ones made outside the app. Returns a function that stops watching.
+ */
+export function watchCustomerInfo(onChange: (info: CustomerInfo) => void): () => void {
+  let stopped = false;
+  let remove = () => {};
+  connect()
+    .then(() => {
+      if (stopped) return;
+      Purchases.addCustomerInfoUpdateListener(onChange);
+      remove = () => Purchases.removeCustomerInfoUpdateListener(onChange);
+    })
+    .catch(() => {}); // no store key, or offline: nothing to watch
+  return () => {
+    stopped = true;
+    remove();
+  };
+}
+
+/**
+ * RevenueCat's Customer Center: the learner sees their plan, restores purchases, cancels, asks for a
+ * refund or changes plan, without leaving the app. `onChange` runs after a restore.
+ */
+export async function presentCustomerCenter(onChange: () => void): Promise<void> {
+  await connect();
+  await RevenueCatUI.presentCustomerCenter({
+    callbacks: {
+      onRestoreCompleted: () => onChange(),
+      onRefundRequestCompleted: () => onChange(),
+    },
+  });
 }
 
 /** The plans on sale, with prices in the learner's currency. */

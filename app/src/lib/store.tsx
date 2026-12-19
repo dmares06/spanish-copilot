@@ -3,13 +3,14 @@
  * Kept on this device only.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Speed } from './speed';
+import { describeLearner, track } from './analytics';
 import { useCatalog } from './catalog';
 import { api } from './api';
 import { hydratePlaces, type PlaceTrip, type SavedPlace } from './places';
-import { bumpStreak, dayKey, gradeCard, newCard, XP, type Card, type Streak } from './progress';
+import { appendLog, bumpStreak, dayKey, gradeCard, newCard, rankFor, XP, type Card, type LogEntry, type Streak } from './progress';
 import { schedulePractice } from './reminders';
 import { tripReadiness } from './trip';
 import type { Phrase } from './types';
@@ -18,7 +19,8 @@ const STORAGE_KEY = 'copiloto.state.v1';
 const MAX_PHRASES = 500;
 
 export type SavedPhrase = Phrase & { language: string; card: Card };
-export type SceneRecord = { focus?: number; stars: number; plays: number; independent?: boolean };
+/** `independent`: every goal met with no hints. `twist`: every goal met in a twist challenge. */
+export type SceneRecord = { focus?: number; stars: number; plays: number; independent?: boolean; twist?: boolean };
 export type TripPlan = PlaceTrip;
 
 export type ListeningCard = { scope: string; id: string; line: Phrase; day: string };
@@ -44,6 +46,7 @@ export type AppState = {
   immersion: boolean; // no English during a conversation
   trip: TripPlan | null;
   places: SavedPlace[]; // language + country setups the learner can switch between
+  log: LogEntry[]; // finished conversations, to show the learner how they are improving
 };
 
 const INITIAL: AppState = {
@@ -63,6 +66,7 @@ const INITIAL: AppState = {
   immersion: false,
   trip: null,
   places: [],
+  log: [],
 };
 
 type Store = {
@@ -70,7 +74,7 @@ type Store = {
   ready: boolean;
   set: (patch: Partial<AppState>) => void;
   earn: (xp: number) => void; // XP for practice outside a scene; counts toward the streak
-  finishScene: (o: { focus?: number; opening?: Phrase; scenarioId: string; independent: boolean; stars: number; xp: number; isDaily: boolean }) => void;
+  finishScene: (o: { focus?: number; opening?: Phrase; scenarioId: string; independent: boolean; twist: boolean; stars: number; xp: number; isDaily: boolean; hints: number; goals: number; total: number }) => void;
   savePhrase: (phrase: Phrase) => void;
   removePhrase: (text: string) => void;
   gradePhrase: (text: string, knewIt: boolean) => void;
@@ -129,6 +133,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
   }, [state.buddyPracticeAt, state.buddyEnabled]);
 
+  // Analytics: what is being practiced goes with every event, and rank ups are counted.
+  const { rank } = rankFor(state.xp);
+  const hasTrip = !!state.trip;
+  const lastRankXp = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    describeLearner({ language: state.language, country: state.country, level: state.level, rank: rank.name, has_trip: hasTrip });
+    if (lastRankXp.current !== null && rank.xp > lastRankXp.current) track('rank_up', { rank: rank.name, xp: state.xp });
+    lastRankXp.current = rank.xp;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- xp is only reported alongside a new rank
+  }, [ready, state.language, state.country, state.level, rank, hasTrip]);
+
   // Stays the same function across state changes, so effects can depend on it without re-running each time.
   const set = useCallback((patch: Partial<AppState>) => setState((s) => ({ ...s, ...patch })), []);
 
@@ -139,7 +155,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       set,
       earn: (xp) => setState((s) => ({ ...s, xp: s.xp + xp, buddyPracticeAt: s.buddyEnabled ? Date.now() : undefined, streak: bumpStreak(s.streak) })),
 
-      finishScene: ({ focus, opening, scenarioId, independent, stars, xp, isDaily }) =>
+      finishScene: ({ focus, opening, scenarioId, independent, twist, stars, xp, isDaily, hints, goals, total }) =>
         setState((s) => {
           const key = sceneKey(s.language, scenarioId);
           const scope = s.trip?.planId ?? s.language + ':' + s.country;
@@ -148,7 +164,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               ...s.listening.filter(c => c.scope !== scope || c.id !== scenarioId)].slice(0, 24)
             : s.listening;
           const before = s.scenes[key] ?? { stars: 0, plays: 0 };
-          const scenes = { ...s.scenes, [key]: { stars: Math.max(before.stars, stars), plays: before.plays + 1 } };
+          const cleared = total > 0 && goals >= total;
+          const scenes = { ...s.scenes, [key]: {
+            ...before,
+            stars: Math.max(before.stars, stars),
+            plays: before.plays + 1,
+            independent: independent || before.independent || undefined,
+            twist: (twist && cleared) || before.twist || undefined,
+          } };
           if (s.trip?.planId && s.trip.ids?.includes(scenarioId)) {
             const tripKey = sceneKey(s.trip.planId, scenarioId);
             const previous = s.scenes[tripKey];
@@ -166,6 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             buddyPracticeAt: s.buddyEnabled ? Date.now() : undefined, streak: bumpStreak(s.streak),
             dailyDone: isDaily ? dayKey() : s.dailyDone,
             scenes,
+            log: total > 0 ? appendLog(s.log, { day: dayKey(), hints, goals, total, solo: independent }) : s.log,
           };
         }),
 
@@ -178,13 +202,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       removePhrase: (text) => setState((s) => ({ ...s, phrases: s.phrases.filter((p) => !(p.language === s.language && p.text === text)) })),
 
-      gradePhrase: (text, knewIt) =>
+      gradePhrase: (text, knewIt) => {
+        track('phrase_reviewed', { knew_it: knewIt });
         setState((s) => ({
           ...s,
           xp: s.xp + (knewIt ? XP.review : 0),
           buddyPracticeAt: s.buddyEnabled ? Date.now() : undefined, streak: bumpStreak(s.streak),
           phrases: s.phrases.map((p) => (p.language === s.language && p.text === text ? { ...p, card: gradeCard(p.card, knewIt) } : p)),
-        })),
+        }));
+      },
 
       reset: async () => {
         setState(INITIAL);

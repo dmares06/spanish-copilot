@@ -31,7 +31,7 @@ let sttLanguages: (string | null)[] = [];
 beforeEach(async () => {
   reply = {};
   modelCalls = [];
-  await env.DB.exec('delete from buddy_links; delete from usage; delete from generated; delete from voice_usage; delete from accounts; delete from purchases;');
+  await env.DB.exec('delete from buddy_links; delete from usage; delete from generated; delete from voice_usage; delete from accounts; delete from purchases; delete from first_seen;');
   voiceCalls = [];
   voiceStatus = 200;
   subscriber = {};
@@ -197,6 +197,15 @@ describe('scenes', () => {
     const data = (await (await post('/v1/scenes/turn', body, await session())).json()) as any;
     expect(data).toEqual({ reply: { text: 'Claro.', translation: 'Sure.' }, correction: null, goals_done: [1, 2], hints: [PHRASE], pictures: [], done: false });
     expect(modelCalls[0].system).toContain('Elena');
+  });
+
+  it('brings in a complication only in a twist challenge for a catalog scene', async () => {
+    reply = { reply: 'Claro.', translation: 'Sure.' };
+    const token = await session();
+    await post('/v1/scenes/turn', { ...SCENE, text: 'hola', twist: true }, token);
+    await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, token);
+    await post('/v1/scenes/turn', { ...SCENE, scenario_id: 'custom', custom: 'At the bank', text: 'hola', twist: true }, token);
+    expect(modelCalls.map((c) => c.system.includes('TWIST CHALLENGE'))).toEqual([true, false, false]);
   });
 
   it('survives a model that ignores the format', async () => {
@@ -601,7 +610,10 @@ describe('public pages and hardening', () => {
 
 describe('plans', () => {
   // With a store key configured, payments are on and a user with no purchases is on the free plan.
-  const paid = withEnv({ PAYMENTS: 'on', REVENUECAT_API_KEY: 'store-key', FREE_TURNS_PER_DAY: '3', VOICE_REPLIES_PER_MONTH: '2', FREE_VOICE_REPLIES_PER_MONTH: '1', TOPUP_REPLIES: '2' });
+  // First-day allowances match the daily ones here; the welcome test below sets its own.
+  const plan = { PAYMENTS: 'on', REVENUECAT_API_KEY: 'store-key', FREE_TURNS_PER_DAY: '3', VOICE_REPLIES_PER_MONTH: '2', FREE_VOICE_REPLIES_PER_MONTH: '1', TOPUP_REPLIES: '2',
+    FREE_SCENES_FIRST_DAY: '1', FREE_TURNS_FIRST_DAY: '3', FREE_VOICE_FIRST_MONTH_BONUS: '0' };
+  const paid = withEnv(plan);
   const LINE = { text: 'Buenas tardes.', language: 'es', voice: 'george' };
   const days = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
   const account = async (token: string, path = '/v1/account', method = 'GET') => (await (await call(path, { method, token, env: paid })).json()) as any;
@@ -611,13 +623,13 @@ describe('plans', () => {
   });
 
   it('gives everyone the paid plan while payments are off', async () => {
-    expect(await (await call('/v1/account', { token: await session() })).json()).toEqual({ payments: false, pro: true, pro_until: null, scenes_left: null, voice_left: 3 });
+    expect(await (await call('/v1/account', { token: await session() })).json()).toEqual({ payments: false, pro: true, pro_until: null, scenes_left: null, voice_left: 3, first_day: true });
     expect(storeCalls).toHaveLength(0);
   });
 
   it('lets a free user start one conversation a day, then asks them to upgrade', async () => {
     const token = await session();
-    expect(await account(token)).toEqual({ payments: true, pro: false, pro_until: null, scenes_left: 1, voice_left: 1 });
+    expect(await account(token)).toEqual({ payments: true, pro: false, pro_until: null, scenes_left: 1, voice_left: 1, first_day: true });
     expect((await post('/v1/scenes/start', SCENE, token, paid)).status).toBe(200);
     expect((await account(token)).scenes_left).toBe(0);
 
@@ -627,6 +639,26 @@ describe('plans', () => {
     // The conversation they started can still be finished.
     reply = { reply: 'Sí.', translation: 'Yes.' };
     expect((await post('/v1/scenes/turn', { ...SCENE, text: 'hola' }, token, paid)).status).toBe(200);
+  });
+
+  it('gives a new free user more on their first day, then the daily allowance', async () => {
+    const welcome = withEnv({ ...plan, FREE_SCENES_FIRST_DAY: '3', FREE_TURNS_FIRST_DAY: '5', FREE_VOICE_FIRST_MONTH_BONUS: '2' });
+    const get = async (token: string) => (await (await call('/v1/account', { token, env: welcome })).json()) as any;
+    const token = await session();
+    const user = JSON.parse(atob(token.split('.')[1])).sub;
+    expect(await get(token)).toMatchObject({ scenes_left: 3, voice_left: 3, first_day: true });
+    const start = (n: number) => post('/v1/scenes/start', { ...SCENE, scenario_id: 'custom', custom: `Situation ${n}` }, token, welcome);
+    expect([(await start(1)).status, (await start(2)).status]).toEqual([200, 200]);
+    expect((await get(token)).scenes_left).toBe(1);
+
+    // The next day (here: the user was first seen long ago) the usual allowance applies.
+    await env.DB.prepare("update first_seen set day = '2000-01-01' where user_id = ?").bind(user).run();
+    expect(await get(token)).toMatchObject({ scenes_left: 0, voice_left: 1, first_day: false });
+    const refused = await start(3);
+    expect([refused.status, ((await refused.json()) as any).code]).toEqual([402, 'upgrade']);
+    // Deleting one's data does not bring the first day back.
+    await call('/v1/account', { method: 'DELETE', token, env: welcome });
+    expect((await get(token)).first_day).toBe(false);
   });
 
   it('does not count a conversation that failed to start', async () => {
@@ -657,7 +689,7 @@ describe('plans', () => {
     const token = await session();
     const until = days(20);
     subscriber = { entitlements: { pro: { expires_date: until } } };
-    expect(await account(token, '/v1/account/sync', 'POST')).toEqual({ payments: true, pro: true, pro_until: until, scenes_left: null, voice_left: 2 });
+    expect(await account(token, '/v1/account/sync', 'POST')).toEqual({ payments: true, pro: true, pro_until: until, scenes_left: null, voice_left: 2, first_day: true });
     expect(storeCalls[0].key).toBe('Bearer store-key');
     expect((await account(token)).pro).toBe(true); // remembered without asking again
     expect(storeCalls).toHaveLength(1);

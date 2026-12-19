@@ -41,6 +41,7 @@ export type SceneRef = {
   country: string;
   level: string;
   name: string;
+  twist?: boolean; // a twist challenge: the character brings in a complication
 };
 
 export type SceneStart = { name: string; gender: 'female' | 'male'; setting?: string; opening: Phrase; local_tips?: string[]; hints: Phrase[]; phrases: Phrase[] };
@@ -54,4 +55,5 @@ export type Review = {
 };
 
 /** The learner's plan. `scenes_left` is today's free conversations (null on the paid plan); `voice_left` is natural-voice replies. */
-export type Account = { payments: boolean; pro: boolean; pro_until: string | null; scenes_left: number | null; voice_left: number };
+/** `first_day`: the learner's first day, when the free plan is more generous. */
+export type Account = { payments: boolean; pro: boolean; pro_until: string | null; scenes_left: number | null; voice_left: number; first_day?: boolean };

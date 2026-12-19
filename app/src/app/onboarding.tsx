@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { track } from '@/lib/analytics';
 import { openPrivacy, openTerms } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
 import { featured, suggestPlan, toggleScene } from '@/lib/itinerary';
@@ -84,6 +85,7 @@ export default function Onboarding() {
       planId: practiceOnly ? undefined : existing?.planId ?? 'trip-' + Date.now() };
     set({ language, country, level, onboarded: true, places: upsertPlace(state.places, saved),
       trip: activeTrip(saved, place.country.name) });
+    if (!state.onboarded) track('onboarding_completed', { language, country, level, has_trip: !practiceOnly });
     if (state.onboarded) router.dismissTo('/');
     else router.replace('/');
   };

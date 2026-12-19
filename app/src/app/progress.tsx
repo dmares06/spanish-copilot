@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { rankFor, restAvailable, streakMessage } from '@/lib/progress';
-import { useStore } from '@/lib/store';
+import { useCatalog } from '@/lib/catalog';
+import { rankFor, RANKS, restAvailable, skillTrend, streakMessage } from '@/lib/progress';
+import { sceneKey, useStore } from '@/lib/store';
 import { Body, Button, Card, H1, IconButton, Label, Muted, ProgressBar, Screen } from '@/ui/kit';
 import { ReminderPicker } from '@/ui/ReminderPicker';
 import { color, space } from '@/ui/theme';
@@ -12,7 +13,14 @@ export default function Progress() {
   const { state } = useStore();
   const { count, message, protectedToday } = streakMessage(state.streak);
   const { rank, next, progress } = rankFor(state.xp);
-
+  const { catalog } = useCatalog();
+  const trend = skillTrend(state.log ?? []);
+  // Situations handled with no hints, or through a twist, in the language being practiced.
+  const handled = (catalog?.scenarios ?? []).filter((s) => {
+    const r = state.scenes[sceneKey(state.language, s.id)];
+    return r?.independent || r?.twist;
+  });
+  const one = (n: number) => (Math.round(n * 10) / 10).toString();
 
   return (
     <Screen>
@@ -46,6 +54,22 @@ export default function Progress() {
             <Text style={styles.xp}>{state.xp} XP</Text>
           </View>
           <ProgressBar value={progress} />
+          {RANKS.filter((r) => r.perk).map((r) => (
+            <Muted key={r.name}>{state.xp >= r.xp ? '✓' : '🔒'} {r.name}: {r.perk}</Muted>
+          ))}
+        </Card>
+
+        <Card style={styles.card}>
+          <Label>Your speaking</Label>
+          {trend ? <>
+            <Body>Hints per conversation: {one(trend.first.hints)} in your first ones, {one(trend.recent.hints)} lately{trend.recent.hints < trend.first.hints ? '. You need less help.' : '.'}</Body>
+            <Body>Goals met: {Math.round(trend.first.goals * 100)}% at first, {Math.round(trend.recent.goals * 100)}% lately.</Body>
+          </> : <Muted>Finish a few conversations and you'll see how you're improving here.</Muted>}
+          <Label style={{ marginTop: space.sm }}>Situations you can handle on your own · {handled.length}</Label>
+          {handled.length
+            ? handled.slice(0, 12).map((s) => <Body key={s.id}>{s.emoji} {s.title}</Body>)
+            : <Muted>Meet every goal of a scene without hints and it shows up here.</Muted>}
+          {handled.length > 12 && <Muted>and {handled.length - 12} more</Muted>}
         </Card>
 
         <Button title="Travel buddy" kind="secondary" onPress={() => router.push('/buddy')} />

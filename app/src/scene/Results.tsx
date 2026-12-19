@@ -4,8 +4,8 @@ import { ActivityIndicator, Animated, Platform, ScrollView, Share, StyleSheet, T
 
 import { APP_NAME } from '@/lib/app';
 import { useCatalog } from '@/lib/catalog';
-import { XP } from '@/lib/progress';
-import { useStore } from '@/lib/store';
+import { RANKS, twistOpen, XP } from '@/lib/progress';
+import { sceneKey, useStore } from '@/lib/store';
 import { tripReadiness } from '@/lib/trip';
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
@@ -17,6 +17,7 @@ import { color, space } from '@/ui/theme';
 import type { SceneSession } from './useScene';
 
 const HEADLINE = ['Good start', 'Nice work', 'Well done!', 'Nailed it!'];
+const TWIST_HEADLINE = ['Tough one', 'You kept going', 'Handled it!', 'Unflappable!'];
 
 /** After the conversation: stars, XP, and honest coaching on what was said. */
 type Props = { session: SceneSession; title: string; languageName: string; country: Country; level: Level };
@@ -36,6 +37,10 @@ export function Results({ session, title, languageName, country, level }: Props)
     Animated.spring(pop, { toValue: 1, friction: 5, useNativeDriver: true }).start();
   }, [pop]);
   if (!outcome) return null;
+  const scenarioId = session.ref.scenario_id;
+  const record = scenarioId !== 'custom' ? state.scenes[sceneKey(state.language, scenarioId)] : undefined;
+  const offerTwist = !outcome.twist && !!record && twistOpen(state.xp, record.stars);
+  const perk = outcome.rankUp ? RANKS.find((r) => r.name === outcome.rankUp)?.perk : '';
 
   const plan = state.trip && tripReadiness(state.scenes, state.trip.planId ?? state.language, state.trip.ids);
   const next = catalog?.scenarios.find(s => s.id === plan?.nextId);
@@ -57,14 +62,40 @@ export function Results({ session, title, languageName, country, level }: Props)
               </Text>
             ))}
           </Text>
-          <H1>{session.tripScene ? (outcome.independent ? 'Ready' : missed >= 0 ? 'Learning' : 'Almost ready') : HEADLINE[outcome.stars]}</H1>
+          <H1>{session.tripScene && !outcome.twist ? (outcome.independent ? 'Ready' : missed >= 0 ? 'Learning' : 'Almost ready') : (outcome.twist ? TWIST_HEADLINE : HEADLINE)[outcome.stars]}</H1>
+          {outcome.twist && <Body>{missed < 0 ? '🌀 Twist cleared' : '🌀 Twist challenge'}</Body>}
+          {outcome.independent && !session.tripScene && <Body>🎯 Solo: every goal, no hints</Body>}
           {session.tripScene && !outcome.independent && missed < 0 && (
             <Muted>Try two turns without hints or translations. You can replay the audio as often as you need.</Muted>
           )}
           <Text style={styles.xp}>+{outcome.xp} XP</Text>
           {outcome.isDaily && <Body>Daily bonus included · +{XP.daily} XP</Body>}
+          {outcome.twist && missed < 0 && <Body>Twist bonus included · +{XP.twist} XP</Body>}
           {outcome.stars > 0 && <Button title="Share" kind="ghost" onPress={share} style={styles.share} />}
         </Animated.View>
+
+        {(outcome.rankUp || outcome.unlocked.length > 0) && (
+          <Card style={[styles.card, styles.unlock]}>
+            {outcome.rankUp && <>
+              <Label>New rank</Label>
+              <Body style={styles.bold}>{RANKS.find((r) => r.name === outcome.rankUp)?.emoji} {outcome.rankUp}</Body>
+              {!!perk && <Body>🎁 Unlocked: {perk}</Body>}
+            </>}
+            {outcome.unlocked.length > 0 && <>
+              <Label>🔓 New {outcome.unlocked.length === 1 ? 'situation' : 'situations'} open</Label>
+              {outcome.unlocked.map((s) => (
+                <Button key={s.id} kind="ghost" title={`${s.emoji} ${s.title}  ›`} onPress={() => router.replace({ pathname: '/scene/[id]', params: { id: s.id } })} />
+              ))}
+            </>}
+          </Card>
+        )}
+
+        {offerTwist && (
+          <Card style={styles.card} onPress={() => begin(true)} label="Try this scene with a twist">
+            <Label>🌀 Ready for a twist?</Label>
+            <Body>Same place, but something goes wrong mid-conversation. Handle it and meet every goal for +{XP.twist} XP.</Body>
+          </Card>
+        )}
 
         {session.tripScene && plan && (
           <Card style={styles.card}>
@@ -151,7 +182,7 @@ export function Results({ session, title, languageName, country, level }: Props)
         )}
       </ScrollView>
       <View style={styles.footer}>
-        <Button title="Try again" kind="secondary" onPress={begin} style={{ flex: 1 }} />
+        <Button title="Try again" kind="secondary" onPress={() => begin(outcome.twist)} style={{ flex: 1 }} />
         <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
       </View>
       {quizzing && <Quiz items={quizItems} locale={country.locale} onClose={() => setQuizzing(false)} />}
@@ -166,6 +197,7 @@ const styles = StyleSheet.create({
   xp: { fontSize: 20, fontWeight: '800', color: color.brand },
   share: { minHeight: 40 },
   card: { gap: space.sm },
+  unlock: { backgroundColor: color.warnSoft },
   loading: { alignItems: 'center', gap: space.sm, padding: space.lg },
   fix: { gap: 2, paddingVertical: space.xs },
   said: { textDecorationLine: 'line-through' },

@@ -56,6 +56,7 @@ const SceneRequest = z.object({
   level: z.string().max(20).default('beginner'),
   name: z.string().max(40).regex(SAFE_IN_PROMPT).default(''), // character name from /start
   words: z.array(z.string().trim().min(1).max(60).regex(SAFE_IN_PROMPT)).max(5).default([]), // words to practice
+  twist: z.boolean().default(false), // a twist challenge: the character brings in a complication
   // Only the recent part of a conversation is needed, and it bounds what one request can cost.
   history: z
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(MAX_LINE) }))
@@ -97,7 +98,7 @@ function sceneFrom(req: SceneRequest): Scene {
   const country = language.countries.find((c) => c.id === req.country) ?? language.countries[0];
   const level = LEVELS.find((l) => l.id === req.level) ?? LEVELS[0];
   const name = req.name.trim() || (scenario ? scenario.character.split(',')[0] : 'your conversation partner');
-  return { scenario, custom, words, language, country, level, name };
+  return { scenario, custom, words, language, country, level, name, twist: !!scenario && req.twist };
 }
 
 const transcript = (history: SceneRequest['history']) =>

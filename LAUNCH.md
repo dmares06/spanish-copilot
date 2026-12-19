@@ -14,7 +14,7 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
 
 - [ ] Apple Developer Program ($99 a year). Then in App Store Connect: sign the Paid Apps agreement and add tax and banking details. Purchases do not work until this is done.
 - [ ] Apply for Apple's Small Business Program (15% commission instead of 30%)
-- [ ] Cloudflare (free), Groq, ElevenLabs, Pexels (free), RevenueCat (free to start), Expo (free)
+- [ ] Cloudflare (free), Groq, ElevenLabs, Pexels (free), RevenueCat (free to start), Expo (free), PostHog (free up to 1 million events a month)
 - [ ] ElevenLabs: move to a paid plan before launch. Check their terms: the free plan is, as far as I know, not licensed for commercial use.
 - [ ] Set a monthly spending limit at Groq and ElevenLabs
 - [ ] Pexels: the free key allows 200 photo searches an hour. Each search term is looked up once and then reused, so that goes a long way; before a big launch, ask Pexels to lift the limit (free, they ask to see the photo credit in the app).
@@ -45,6 +45,17 @@ Create the app record, then under Monetization:
 
 ## 5. RevenueCat 📱
 
+**Test first with the Test Store (no App Store setup needed).** The `development` and `preview` builds in `app/eas.json` use the Test Store key (`test_…`). Purchases there are simulated and never charge anyone. The `production` build must use the App Store key (`appl_…`): RevenueCat refuses Test Store keys in App Store builds.
+
+- [ ] In RevenueCat → **Product catalog → Products**, add to the **Test Store**: a monthly subscription, an annual subscription, a consumable `trip_pass_30d` and a consumable `voice_topup_300`, with prices
+- [ ] **Entitlements**: create `pro` and attach **only** the monthly and annual subscriptions
+- [ ] **Offerings**: one offering, set as **current**, with packages `$rc_monthly`, `$rc_annual`, `trip_pass` and `voice_topup` (the app looks them up by these names)
+- [ ] **Paywalls**: open the current offering and create a paywall from a template. Show the monthly, annual and trip pass packages; leave the voice top-up out (paid users buy it on their own plan screen). Add links to the Terms and Privacy pages. Free users see this paywall on the phone; the web shows the app's own plans screen.
+- [ ] **Customer Center** (Tools → Customer Center): turn it on and add your support email. Paid users open it from Settings → Manage subscription to cancel, change plan, restore or ask for a refund.
+- [ ] Build `preview`, buy each package with the Test Store, and check that the plan turns on and Settings → Manage subscription opens the Customer Center
+
+Then for the App Store:
+
 - [ ] Create a project and add the App Store app (it asks for an in-app purchase key from App Store Connect)
 - [ ] Import the four products
 - [ ] Create an entitlement named `pro` and attach **only** the monthly and annual subscriptions
@@ -55,7 +66,7 @@ Create the app record, then under Monetization:
 ## 6. Build the app 💻
 
 1. [ ] `app/app.json`: set `name`, `slug`, `scheme` and both `com.example.copiloto` identifiers
-2. [ ] `app/eas.json`: set `EXPO_PUBLIC_API_URL` to the server address and `EXPO_PUBLIC_REVENUECAT_IOS_KEY` to the public key (both profiles)
+2. [ ] `app/eas.json`: set `EXPO_PUBLIC_API_URL` to the server address, `EXPO_PUBLIC_REVENUECAT_IOS_KEY` to the public key, and `EXPO_PUBLIC_POSTHOG_KEY` to your PostHog project key (both profiles; add `EXPO_PUBLIC_POSTHOG_HOST` = `https://eu.i.posthog.com` if your project is in the EU)
 3. [ ] Replace `app/assets/icon.png` if you want a different icon (1024×1024, no transparency)
 4. [ ] Build and upload:
    ```bash
@@ -74,7 +85,8 @@ These are the things that could not be tested without a real device and real acc
 - [ ] Speak in a conversation: you are understood, and the reply is read in a natural voice
 - [ ] Try each voice in Settings. If they sound foreign in your language, tell me and I will swap in native voices.
 - [ ] Silent switch on: you still hear replies
-- [ ] Free plan: a second conversation in a day shows the plans screen
+- [ ] Free plan: on the first day, three conversations; the fourth shows the plans screen. The next day, one.
+- [ ] PostHog → Activity: events such as `scene_started` and `scene_finished` arrive from your phone. Turning off usage stats in Settings stops them.
 - [ ] Buy each product with a sandbox Apple account: monthly, annual, trip pass, top-up. The plan changes within a few seconds.
 - [ ] Delete and reinstall the app: the plan is still there, or comes back with "Restore purchases"
 - [ ] Daily reminder arrives
@@ -84,9 +96,9 @@ These are the things that could not be tested without a real device and real acc
 ## 8. App Store listing 📱
 
 - [ ] Privacy Policy URL: `<address>/privacy`. Support URL: `<address>/support`. Put the Terms URL (`<address>/terms`) in the description or the license agreement field.
-- [ ] App Privacy answers. Collected, not linked to identity, not used for tracking: Audio Data, Other User Content (conversation text), Purchases, User ID (a random install id), Product Interaction (usage counts). All for App Functionality.
+- [ ] App Privacy answers. Collected, not linked to identity, not used for tracking: Audio Data, Other User Content (conversation text), Purchases, User ID (a random install id), Product Interaction (usage counts). All for App Functionality. With PostHog on, also: Product Interaction and Other Diagnostic/Device data for **Analytics**, not linked to identity, not used for tracking.
 - [ ] Age rating: answer the questionnaire honestly. There are dating and bar scenes and AI-generated text; expect 13+.
-- [ ] Review notes: "No sign-in is needed. Conversations are generated by AI; the app asks for consent before the first one. The paywall appears from Settings → Plan, or when starting a second conversation in a day on the free plan."
+- [ ] Review notes: "No sign-in is needed. Conversations are generated by AI; the app asks for consent before the first one. The paywall appears from Settings → Plan, or on the free plan when starting a fourth conversation on the first day, or a second on later days."
 - [ ] Screenshots, description, keywords. Add a screenshot of the plans screen to each in-app purchase for review.
 - [ ] Submit the in-app purchases together with the first version
 
