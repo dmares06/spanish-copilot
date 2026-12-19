@@ -6,7 +6,8 @@ import { useCatalog } from '@/lib/catalog';
 import { dailyIndex, dayKey, dayNumber, practiceWeek, streakMessage } from '@/lib/progress';
 import { usePractice } from '@/lib/selectors';
 import { useStore, type ListeningCard } from '@/lib/store';
-import { say, stopSpeaking } from '@/lib/voice';
+import { useSpeaker } from '@/lib/speaker';
+import { stopSpeaking } from '@/lib/voice';
 
 import { Body, Button, Card, H2, Label, Muted, tap } from './kit';
 import { color, space } from './theme';
@@ -62,8 +63,9 @@ export function ListeningBreak({ today }: { today: string }) {
 function Listen({ card, title, locale, rate }: { card: ListeningCard; title: string; locale: string; rate: number }) {
   const [step, setStep] = useState(0);
   const { earn } = useStore();
+  const speak = useSpeaker();
   const play = () => {
-    say(card.line.text, locale, rate);
+    speak(card.line.text, { rate });
     if (!step) setStep(1);
   };
   return (

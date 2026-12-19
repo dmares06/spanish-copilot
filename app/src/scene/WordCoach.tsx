@@ -4,7 +4,8 @@ import { Modal, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { rates, speeds } from '@/lib/speed';
 import { api } from '@/lib/api';
 import { recognized, wordsOf } from '@/lib/pronunciation';
-import { say, stopSpeaking, useVoiceInput } from '@/lib/voice';
+import { useSpeaker } from '@/lib/speaker';
+import { stopSpeaking, useVoiceInput } from '@/lib/voice';
 import { Body, Button, Chip, H1, H2, Muted, Notice, Screen } from '@/ui/kit';
 import { Pip } from '@/ui/Pip';
 import { color, space } from '@/ui/theme';
@@ -18,6 +19,7 @@ export function WordCoach({ words, suggested, language, country, locale, close }
   const [note, report] = useState('');
   const [heard, setHeard] = useState('');
   const [misses, count] = useState(0);
+  const speak = useSpeaker();
   const alive = useRef(true);
   const success = !!heard && recognized(word, heard);
   const check = (text: string) => {
@@ -25,11 +27,12 @@ export function WordCoach({ words, suggested, language, country, locale, close }
     if (!text.trim()) return report('I couldn’t hear that. Try once more.');
     setHeard(text);
     if (recognized(word, text)) {
-      say('Nice work! I heard that clearly.', 'en-US');
+      speak('Nice work! I heard that clearly.', { english: true });
     } else {
       count(n => n + 1);
-      say('Let’s break it down. ' + (tip || 'Listen slowly, then try again.'), 'en-US', 0.9,
-        () => { if (alive.current) say(word, locale, 0.65); });
+      speak('Let’s break it down. ' + (tip || 'Listen slowly, then try again.'), {
+        english: true, rate: 0.9, onDone: () => { if (alive.current) speak(word, { rate: rates.Slow }); },
+      });
     }
   };
   const voice = useVoiceInput(language, check, report);
@@ -53,7 +56,7 @@ export function WordCoach({ words, suggested, language, country, locale, close }
     report('');
     count(0);
     setHeard('');
-    if (value) say(value, locale, 0.72);
+    if (value) speak(value, { rate: rates.Slow });
   };
   const record = async () => {
     report('');
@@ -91,9 +94,9 @@ export function WordCoach({ words, suggested, language, country, locale, close }
           <Body>{tip || 'Getting a sound tip…'}</Body>
           <View style={styles.wrap}>
             {speeds.map(speed => (
-              <Chip key={speed} title={speed} onPress={() => !locked && say(word, locale, rates[speed])} />
+              <Chip key={speed} title={speed} onPress={() => !locked && speak(word, { rate: rates[speed] })} />
             ))}
-            {tip && <Chip title="Hear tip" onPress={() => !locked && say(tip, 'en-US', 0.9)} />}
+            {tip && <Chip title="Hear tip" onPress={() => !locked && speak(tip, { english: true, rate: 0.9 })} />}
           </View>
           {!!heard && <Body>Heard “{heard}”</Body>}
           {!!note && <Notice text={note} />}
