@@ -10,9 +10,10 @@ export function tap() {
   if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
 }
 
-export function Screen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** `tab`: a screen above the tab bar, which already keeps clear of the bottom edge. */
+export function Screen({ children, style, tab }: { children: ReactNode; style?: StyleProp<ViewStyle>; tab?: boolean }) {
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={tab ? ['top', 'left', 'right'] : undefined}>
       <View style={[styles.column, style]}>{children}</View>
     </SafeAreaView>
   );

@@ -105,7 +105,7 @@ export function Results({ session, title, languageName, country, level }: Props)
               : outcome.independent ? 'You did that on your own! Tomorrow, try a quick listening round.'
               : 'You met every goal. Try answering twice without opening hints.'} />
             {Platform.OS !== 'web' && state.reminderHour === null &&
-              <Button title="Choose a reminder time" kind="ghost" onPress={() => router.push('/progress')} />}
+              <Button title="Choose a reminder time" kind="ghost" onPress={() => router.push('/me')} />}
           </Card>
         )}
 
