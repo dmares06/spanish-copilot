@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/index';
 import { forgetOldUsage } from '../src/access';
 import { buddy } from '../src/buddies';
+import { NATIVE_VOICES } from '../src/voices';
 
 const SCENE = { scenario_id: 'pharmacy', language: 'es', country: 'CR', level: 'beginner' };
 const PHRASE = { text: 'Hola', translation: 'Hello' };
@@ -15,6 +16,7 @@ let reply: unknown = {};
 let modelCalls: { system: string; last: string }[] = [];
 let voiceCalls: { url: string; key: string; body: any }[] = [];
 let voiceStatus = 200;
+let refusedVoices: string[] = []; // library voices the provider refuses (a free plan)
 /** What the stubbed store (RevenueCat) says the caller owns, and how it was asked. */
 let subscriber: Record<string, unknown> = {};
 let storeStatus = 200;
@@ -34,6 +36,7 @@ beforeEach(async () => {
   await env.DB.exec('delete from buddy_links; delete from usage; delete from generated; delete from voice_usage; delete from accounts; delete from purchases; delete from first_seen;');
   voiceCalls = [];
   voiceStatus = 200;
+  refusedVoices = [];
   subscriber = {};
   storeStatus = 200;
   storeCalls = [];
@@ -60,6 +63,7 @@ beforeEach(async () => {
     const body = JSON.parse(init.body as string);
     if (url.includes('/text-to-speech/')) {
       voiceCalls.push({ url, key: new Headers(init.headers).get('xi-api-key') ?? '', body });
+      if (refusedVoices.some((id) => url.includes(id))) return new Response('paid plan required', { status: 402 });
       return new Response(voiceStatus === 200 ? 'mp3-bytes' : 'provider secret detail', { status: voiceStatus });
     }
     modelCalls.push({ system: body.messages[0].content, last: body.messages.at(-1).content });
@@ -443,6 +447,16 @@ describe('limits', () => {
   });
 });
 
+describe('buddy invite link', () => {
+  it('opens the app with the code from a tappable web page', async () => {
+    const code = 'ab'.repeat(16);
+    const response = await call(`/join/${code.toUpperCase()}`);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(`href="localspeak://buddy?code=${code}"`);
+    expect((await call('/join/not-a-code')).status).toBe(404);
+  });
+});
+
 describe('natural voice', () => {
   const LINE = { text: 'Buenas tardes.', language: 'es', voice: 'george', speed: 0.8 };
 
@@ -462,6 +476,25 @@ describe('natural voice', () => {
     expect(voiceCalls[0].url).toContain('/text-to-speech/JBFqnCBsd6RMkjVDRZzb');
     expect(voiceCalls[0].key).toBe('test-key');
     expect(voiceCalls[0].body).toMatchObject({ text: 'Buenas tardes.', language_code: 'es', voice_settings: { speed: 0.8 } });
+  });
+
+  it('speaks German with a native voice of the chosen gender, with steady voice settings', async () => {
+    const response = await post('/v1/speech', { ...LINE, text: 'Guten Tag.', language: 'de' }, await session());
+    expect(response.status).toBe(200);
+    expect(voiceCalls[0].url).toContain(`/text-to-speech/${NATIVE_VOICES.de!.male}`);
+    expect(voiceCalls[0].url).toContain('output_format=mp3_44100_64');
+    expect(voiceCalls[0].body.voice_settings).toMatchObject({ speed: 0.8, stability: expect.any(Number), similarity_boost: expect.any(Number) });
+  });
+
+  it('falls back to the chosen voice when the plan refuses a native one, and does not keep that audio', async () => {
+    refusedVoices = [NATIVE_VOICES.de!.male!];
+    const saved = { ...LINE, text: 'Guten Tag.', language: 'de', saved: true };
+    const first = await post('/v1/speech', saved, await session());
+    expect([first.status, await first.text()]).toEqual([200, 'mp3-bytes']);
+    expect(voiceCalls.map((v) => v.url.split('/text-to-speech/')[1].split('?')[0])).toEqual([NATIVE_VOICES.de!.male, 'JBFqnCBsd6RMkjVDRZzb']);
+    refusedVoices = [];
+    await post('/v1/speech', saved, await session()); // not replayed from storage: the native voice now speaks
+    expect(voiceCalls.at(-1)!.url).toContain(NATIVE_VOICES.de!.male!);
   });
 
   it('replays a saved line for free and makes it only once', async () => {

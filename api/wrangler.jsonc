@@ -37,7 +37,7 @@
     "GROQ_BASE_URL": "https://api.groq.com/openai/v1",
     "STT_MODEL": "whisper-large-v3-turbo",
     "TTS_BASE_URL": "https://api.elevenlabs.io/v1",
-    "TTS_MODEL": "eleven_flash_v2_5",
+    "TTS_MODEL": "eleven_turbo_v2_5",   // same price as flash v2.5, better sound, a little slower to start
     "PICTURES_BASE_URL": "https://api.pexels.com/v1",
     "CORS_ORIGINS": "",                 // comma-separated; only needed for the web build of the app
 

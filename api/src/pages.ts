@@ -60,3 +60,21 @@ export function supportPage(env: Env): string {
 <p><strong>How do I delete my data?</strong> Open Settings in the app and tap "Delete my data".</p>`,
   );
 }
+
+/**
+ * The link a learner sends a travel buddy. Messages only make web links tappable, so the invite is a
+ * web page that opens the app with the code filled in, and shows the code to paste if that fails.
+ */
+export function joinPage(env: Env, code: string): string {
+  const app = `localspeak://buddy?code=${code}`;
+  return page(
+    env,
+    'Travel buddy invite',
+    `<h1>You're invited to practice together</h1>
+<p>Someone wants you as their travel buddy on ${escape(env.APP_NAME)}. Practice on the same day to build a shared streak.</p>
+<p><a href="${app}" style="display:inline-block;padding:14px 22px;border-radius:12px;background:#c8321e;color:#fff;text-decoration:none;font-weight:700">Open in ${escape(env.APP_NAME)}</a></p>
+<p>Don't have the app yet? Install ${escape(env.APP_NAME)} from the App Store, then come back and tap the button, or open Me → Travel buddy and paste this code:</p>
+<p style="font:600 16px ui-monospace,monospace;word-break:break-all;user-select:all">${code}</p>
+<p>The invite expires 24 hours after it was made.</p>`,
+  );
+}
