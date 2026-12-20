@@ -30,12 +30,12 @@ import { accountOf, forgetAccount, paymentsOn, syncAccount, type Account } from 
 import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalog';
 import { buddy, disconnect } from './buddies';
 import { fail } from './errors';
-import { privacyPage, supportPage, termsPage } from './pages';
+import { joinPage, privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { picturesFor } from './pictures';
 import { goalsOf, hintsPrompt, reviewPrompt, startPrompt, SURVIVAL_ITEMS, survivalPrompt, turnPrompt, vocabularyPrompt, type Scene } from './prompts';
 import { transcribe } from './speech';
-import { NO_NATURAL_VOICE, speak, VOICES } from './voices';
+import { NO_NATURAL_VOICE, speak, voiceFor, VOICES } from './voices';
 
 const SCENARIO_BY_ID = new Map(SCENARIOS.map((s) => [s.id, s]));
 const LANGUAGE_BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
@@ -140,6 +140,11 @@ app.get('/health', (c) =>
 app.get('/privacy', (c) => c.html(privacyPage(c.env)));
 app.get('/terms', (c) => c.html(termsPage(c.env)));
 app.get('/support', (c) => c.html(supportPage(c.env)));
+app.get('/join/:code', (c) => {
+  const code = c.req.param('code').toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(code)) return c.html(supportPage(c.env), 404);
+  return c.html(joinPage(c.env, code));
+});
 
 app.get('/v1/catalog', (c) =>
   c.body(CATALOG_JSON, 200, { ...JSON_HEADERS, 'Cache-Control': 'public, max-age=3600' }),
@@ -403,7 +408,7 @@ app.post('/v1/speech', async (c) => {
   if (NO_NATURAL_VOICE.has(req.language)) fail(404, 'Natural voices are not available in this language yet.');
 
   // A saved line is replayed for free; it counts against the allowance only the first time anyone hears it.
-  const key = req.saved ? await speechKey(c.env.TTS_MODEL, voice.id, req.language, req.speed, req.text) : null;
+  const key = req.saved ? await speechKey(c.env.TTS_MODEL, voiceFor(voice, req.language), 'v2', req.language, req.speed, req.text) : null;
   if (key) {
     const saved = await c.env.DB.prepare('select audio from saved_speech where key = ?').bind(key).first<ArrayBuffer | number[]>('audio');
     if (saved) return new Response(new Uint8Array(saved), { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' } });
@@ -413,8 +418,8 @@ app.post('/v1/speech', async (c) => {
   const receipt = await useVoiceReply(c.env, user, c.get('account'));
   const headers = { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Voice-Left': String(receipt.left) };
   try {
-    const audio = await speak(c.env, req.text, voice, req.language, req.speed);
-    if (!key) return new Response(audio, { headers });
+    const { audio, stoodIn } = await speak(c.env, req.text, voice, req.language, req.speed);
+    if (!key || stoodIn) return new Response(audio, { headers });
     const bytes = await new Response(audio).arrayBuffer();
     c.executionCtx.waitUntil(c.env.DB.prepare('insert or ignore into saved_speech (key, audio) values (?, ?)').bind(key, bytes).run());
     return new Response(bytes, { headers });

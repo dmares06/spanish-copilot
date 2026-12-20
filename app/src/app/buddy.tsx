@@ -1,17 +1,25 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { api, type Buddy } from '@/lib/api';
+import { api, BASE_URL, type Buddy } from '@/lib/api';
 import { useStore } from '@/lib/store';
 import { Body, Button, Card, H1, H2, IconButton, Muted, Notice, Screen } from '@/ui/kit';
 import { Pip } from '@/ui/Pip';
 import { color, space } from '@/ui/theme';
 
+/** Messages make web links tappable but not app links, so the invite points at a page that opens the app. */
+/** The code inside whatever was pasted: the code itself, or the whole invite message or link. */
+const codeIn = (text: string) => /[a-f0-9]{32}/i.exec(text)?.[0].toLowerCase() ?? '';
+
+const inviteMessage = (invite: string) => `Be my travel buddy! Tap to pair up and practice together: ${BASE_URL}/join/${invite}`;
+
 export default function BuddyScreen() {
   const { set } = useStore();
   const [buddy, update] = useState<Buddy>();
-  const [code, change] = useState('');
+  // Opened from an invite link (localspeak://buddy?code=…): the code is filled in, ready to pair.
+  const { code: invited } = useLocalSearchParams<{ code?: string }>();
+  const [code, change] = useState(typeof invited === 'string' ? invited : '');
   const [busy, wait] = useState(false);
   const [error, report] = useState('');
   const [confirm, ask] = useState(false);
@@ -31,7 +39,7 @@ export default function BuddyScreen() {
     report('');
     wait(true);
     try {
-      const data = await api.buddy(action, action === 'join' ? code.trim().toLowerCase() : undefined);
+      const data = await api.buddy(action, action === 'join' ? codeIn(code) : undefined);
       update(data);
       set({ buddyEnabled: data.status !== 'none', ...(action !== 'status' && { buddyPracticeAt: undefined }) });
       change('');
@@ -58,10 +66,10 @@ export default function BuddyScreen() {
           <Button title="Create private code" disabled={busy} onPress={() => run('invite')} />
         </Card>
         <Card style={styles.card}>
-          <H2>Have a code?</H2>
-          <TextInput value={code} autoCorrect={false} autoCapitalize="none" placeholder="Paste your buddy’s code" accessibilityLabel="Buddy code"
-            maxLength={80} style={styles.input} onChangeText={change} />
-          <Button title="Pair and share practice" kind="secondary" disabled={busy || !/^[a-f0-9]{32}$/i.test(code.trim())} onPress={() => run('join')} />
+          <H2>{invited ? 'You were invited' : 'Have a code?'}</H2>
+          <TextInput value={code} autoCorrect={false} autoCapitalize="none" placeholder="Paste your buddy’s code or link" accessibilityLabel="Buddy code"
+            maxLength={300} style={styles.input} onChangeText={change} />
+          <Button title="Pair and share practice" kind="secondary" disabled={busy || !codeIn(code)} onPress={() => run('join')} />
         </Card>
       </>}
       {buddy?.status === 'pending' && <Card style={styles.card}>
@@ -69,7 +77,7 @@ export default function BuddyScreen() {
         <Muted>Invite expires {new Date(buddy.expires).toLocaleString()}. Refresh to check if they joined.</Muted>
         {buddy.invite ? <>
           <Text selectable style={styles.code}>{buddy.invite}</Text>
-          <Button title="Share code privately" onPress={() => Share.share({message: buddy.invite!}).catch(() => report('Select and copy the code instead.'))} />
+          <Button title="Share invite link" onPress={() => Share.share({ message: inviteMessage(buddy.invite!) }).catch(() => report('Select and copy the code instead.'))} />
         </> : <Button title="Replace invite code" disabled={busy} onPress={() => run('invite')} />}
       </Card>}
       {buddy?.status === 'paired' && <Card style={styles.card}>
