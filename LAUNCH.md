@@ -8,7 +8,7 @@ Steps marked 📱 can be done from a phone browser. Steps marked 💻 need a Mac
 
 - [ ] App name and bundle identifier (for example `com.yourcompany.appname`)
 - [ ] Who operates the app (your name or company), a support email address, and the governing law for the terms (for example "the State of Texas, USA")
-- [ ] Final prices. The app shows whatever you set in App Store Connect; suggested: monthly $6.99, annual $49.99, trip pass $9.99, voice top-up $2.99
+- [ ] Final prices. The app shows whatever you set in App Store Connect; chosen: monthly $7.99, annual $59.99, trip pass $9.99, voice top-up $2.99
 
 ## 2. Accounts 📱
 

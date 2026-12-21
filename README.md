@@ -48,7 +48,7 @@ Scenario text is written once in English. When a scene starts, the model localiz
 |---|---|---|
 | Conversations started per day | 1 (3 on the first day) | no fixed number |
 | Model calls | 50 a day (100 on the first day) | 2,500 a month (a conversation uses about 25) |
-| Natural-voice replies per month | 30 (+20 in the first month) | 600, then top-ups, then the phone's voice |
+| Natural-voice replies per month | 30 (+20 in the first month) | 400, then top-ups, then the phone's voice |
 
 Phrases, words and quiz answers are "saved lines": the server keeps their audio the first time anyone hears one, and replays it for everyone after that without using an allowance. A conversation's replies are not kept.
 
