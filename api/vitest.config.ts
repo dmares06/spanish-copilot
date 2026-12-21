@@ -14,6 +14,7 @@ export default defineConfig(async () => ({
           PICTURES_API_KEY: 'test-key',
           TURNS_PER_MONTH: '5',
           VOICE_REPLIES_PER_MONTH: '3',
+          PAYMENTS: 'off', // tests switch payments on where they test them, whatever the deployed setting
         },
       },
     }),
