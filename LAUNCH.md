@@ -45,14 +45,14 @@ Create the app record, then under Monetization:
 
 ## 5. RevenueCat 📱
 
-**Test first with the Test Store (no App Store setup needed).** The `development` and `preview` builds in `app/eas.json` use the Test Store key (`test_…`). Purchases there are simulated and never charge anyone. The `production` build must use the App Store key (`appl_…`): RevenueCat refuses Test Store keys in App Store builds.
+**Test first with the Test Store (no App Store setup needed).** Only the `development` build uses the Test Store key (`test_…`): RevenueCat allows it in debug builds only, and a release build (`preview`, TestFlight, App Store) that has it shows a "wrong API key" alert and stops. Purchases there are simulated and never charge anyone. `preview` and `production` use the App Store key (`appl_…`) once it exists; until then they show no purchases.
 
 - [ ] In RevenueCat → **Product catalog → Products**, add to the **Test Store**: a monthly subscription, an annual subscription, a consumable `trip_pass_30d` and a consumable `voice_topup_300`, with prices
 - [ ] **Entitlements**: create `pro` and attach **only** the monthly and annual subscriptions
 - [ ] **Offerings**: one offering, set as **current**, with packages `$rc_monthly`, `$rc_annual`, `trip_pass` and `voice_topup` (the app looks them up by these names)
 - [ ] **Paywalls**: open the current offering and create a paywall from a template. Show the monthly, annual and trip pass packages; leave the voice top-up out (paid users buy it on their own plan screen). Add links to the Terms and Privacy pages. Free users see this paywall on the phone; the web shows the app's own plans screen.
 - [ ] **Customer Center** (Tools → Customer Center): turn it on and add your support email. Paid users open it from Settings → Manage subscription to cancel, change plan, restore or ask for a refund.
-- [ ] Build `preview`, buy each package with the Test Store, and check that the plan turns on and Settings → Manage subscription opens the Customer Center
+- [ ] Build `development` (`npx eas-cli build --platform ios --profile development`), install it, run `npx expo start` in `app`, buy each package with the Test Store, and check that the plan turns on and Settings → Manage subscription opens the Customer Center
 
 Then for the App Store:
 
