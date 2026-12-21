@@ -43,7 +43,7 @@
 
     // Paid plan, per user.
     "TURNS_PER_MONTH": "2500",          // model calls; a conversation uses about 25, so about 100 a month
-    "VOICE_REPLIES_PER_MONTH": "600",   // natural-voice replies; after that the phone's voice is used
+    "VOICE_REPLIES_PER_MONTH": "400",   // natural-voice replies; after that the phone's voice is used
 
     // Free plan, per user.
     "FREE_SCENES_PER_DAY": "1",

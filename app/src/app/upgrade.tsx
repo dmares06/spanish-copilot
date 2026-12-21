@@ -13,7 +13,7 @@ import { color, radius, space } from '@/ui/theme';
 const BENEFITS = [
   ['✈️', 'Practice several scenes a day', 'Check in, find a taxi and order dinner in one sitting.'],
   ['💬', 'Rehearse your own plans', 'Try a specific request, like changing a hotel reservation.'],
-  ['🎙️', 'More listening practice', '600 natural-voice replies a month in supported languages. Your phone’s voice takes over after that.'],
+  ['🎙️', 'More listening practice', '400 natural-voice replies a month in supported languages. Your phone’s voice takes over after that.'],
 ];
 
 const PLAN: Record<Exclude<OfferId, 'topup'>, { title: string; period: string; note: string }> = {
