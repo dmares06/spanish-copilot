@@ -17,6 +17,7 @@ import { useStore } from '@/lib/store';
 import { say, sayNaturally, stopSpeaking } from '@/lib/voice';
 import { Body, Button, Card, Chip, H1, IconButton, Label, Links, Muted, Screen } from '@/ui/kit';
 import { ReminderPicker } from '@/ui/ReminderPicker';
+import { PlanCard } from '@/ui/PlanCard';
 import { space } from '@/ui/theme';
 
 export default function Settings() {
@@ -40,12 +41,6 @@ export default function Settings() {
     return account.voice_left <= 100 ? account.voice_left + ' natural-voice replies left.' : null;
   };
   const voiceStatus = voiceNote();
-
-  const planLine = () => {
-    if (!account) return '…';
-    if (!account.pro) return 'Free plan · one conversation a day';
-    return account.pro_until ? `Full plan · to ${new Date(account.pro_until).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Full plan';
-  };
 
   const eraseEverything = async () => {
     await setDailyReminder(null, dayKey()).catch(() => {});
@@ -82,13 +77,7 @@ export default function Settings() {
           <Muted>Tap to change language, place, or pace. Your progress in each language is kept.</Muted>
         </Card>
 
-        {account?.payments && (
-          <Card style={styles.card} onPress={() => router.push('/upgrade')} label="Your plan">
-            <Label>Plan</Label>
-            <Body style={styles.bold}>{planLine()}</Body>
-            <Muted>{account.pro ? 'View your natural-voice allowance.' : 'Tap to see plans, or to restore a purchase.'}</Muted>
-          </Card>
-        )}
+        <PlanCard />
         {account?.pro && account.payments && <Button title="Manage subscription" kind="secondary" onPress={manageSubscription} />}
 
         <Card style={styles.card}>

@@ -4,9 +4,9 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import RevenueCatUI from 'react-native-purchases-ui';
 
 import { useAccount } from '@/lib/account';
-import { openPrivacy, openTerms } from '@/lib/app';
+import { openPrivacy, openSubscriptions, openTerms } from '@/lib/app';
 import { track } from '@/lib/analytics';
-import { buy, connect, hasPlan, loadOffers, restore, storeAvailable, type Offer, type OfferId } from '@/lib/purchases';
+import { activeSubscription, buy, connect, hasPlan, loadOffers, restore, storeAvailable, type Offer, type OfferId } from '@/lib/purchases';
 import { Body, Button, Card, H1, H2, IconButton, Label, Links, Muted, Notice, Screen, tap } from '@/ui/kit';
 import { color, radius, space } from '@/ui/theme';
 
@@ -39,6 +39,7 @@ export default function Upgrade() {
   const [selected, setSelected] = useState<OfferId>('trip');
   const [busy, setBusy] = useState<'buy' | 'restore' | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [current, setCurrent] = useState<OfferId | 'none' | null>(null); // the paid plan in use; null until known
   const [ownScreen, setOwnScreen] = useState(false); // the app's own plans screen, if the RevenueCat paywall can't load
 
   const canBuy = storeAvailable && !!account?.payments;
@@ -59,6 +60,14 @@ export default function Upgrade() {
       })
       .catch(() => setNote("Couldn't load plans. Check your connection and try again."));
   }, [canBuy]);
+  // On the full plan: which one, so the screen can offer the others. No subscription means a trip pass.
+  const pro = !!account?.pro;
+  useEffect(() => {
+    if (!canBuy || !pro || !offers) return;
+    activeSubscription()
+      .then((product) => setCurrent(product ? (offers.find((o) => o.product === product)?.id ?? 'none') : 'trip'))
+      .catch(() => setCurrent(null));
+  }, [canBuy, pro, offers]);
 
   /** Runs a store action, then asks the server what the learner now has. */
   const run = async (kind: 'buy' | 'restore', action: () => Promise<boolean>, done: (pro: boolean) => string | null) => {
@@ -73,7 +82,13 @@ export default function Upgrade() {
     }
   };
   const purchase = (offer: Offer) =>
-    run('buy', () => buy(offer), (pro) => (track('purchase_completed', { plan: offer.id }), offer.id === 'topup' ? 'Natural-voice replies added.' : pro ? null : "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment."));
+    run('buy', () => buy(offer), (pro) => {
+      track('purchase_completed', { plan: offer.id });
+      if (offer.id === 'topup') return 'Natural-voice replies added.';
+      if (!pro) return "Paid, but it hasn't shown up yet. Tap Restore purchases in a moment.";
+      setCurrent(offer.id);
+      return null;
+    });
   const restorePurchases = () =>
     run('restore', () => restore().then(() => true), (pro) => (track('purchase_restored', { pro }), pro ? 'Welcome back. Your plan is restored.' : 'No active plan was found for this Apple account.'));
 
@@ -83,6 +98,8 @@ export default function Upgrade() {
   const monthly = plans.find((o) => o.id === 'monthly');
   const annual = plans.find((o) => o.id === 'annual');
   const saving = monthly && annual ? Math.round((1 - annual.amount / (monthly.amount * 12)) * 100) : 0;
+  // The subscriptions a paid learner can move to: the other one, or both after a trip pass.
+  const switches = current === 'trip' ? [annual, monthly].flatMap((o) => o ?? []) : current === 'monthly' ? (annual ? [annual] : []) : current === 'annual' ? (monthly ? [monthly] : []) : [];
 
   // On a phone, free learners get the paywall designed in the RevenueCat dashboard.
   if (canBuy && account && !account.pro && Platform.OS !== 'web' && !ownScreen) {
@@ -106,6 +123,30 @@ export default function Upgrade() {
               <Muted>Your allowance refills each month. When it runs out, your phone's voice takes over, or you can add more.</Muted>
               {canBuy && topup && <Button title={`Add 300 replies · ${topup.price}`} kind="secondary" loading={busy === 'buy'} disabled={!!busy} onPress={() => purchase(topup)} />}
             </Card>
+            {canBuy && switches.length > 0 && (
+              <Card style={[styles.card, styles.switchCard]}>
+                <Label>{current === 'trip' ? 'Keep practicing after your trip' : 'Change your plan'}</Label>
+                <Body style={styles.bold}>
+                  {current === 'trip' ? 'Your trip pass ends on its own. Subscribe to keep the full plan.' : `You're on the ${PLAN[current as 'monthly' | 'annual'].title.toLowerCase()} plan.`}
+                </Body>
+                {switches.map((offer) => (
+                  <Button
+                    key={offer.id}
+                    title={`${offer.id === 'annual' ? 'Annual' : 'Monthly'} · ${offer.price} ${PLAN[offer.id as 'monthly' | 'annual'].period}${offer.id === 'annual' && saving > 0 ? ` · save ${saving}%` : ''}`}
+                    kind={offer.id === 'annual' ? 'primary' : 'secondary'}
+                    loading={busy === 'buy'}
+                    disabled={!!busy}
+                    onPress={() => purchase(offer)}
+                  />
+                ))}
+                <Muted>
+                  {current === 'trip'
+                    ? 'Renews automatically until you cancel in your Apple account settings.'
+                    : 'Apple handles the switch, so you never pay twice for the same days. Cancel or change any time in your Apple account settings.'}
+                </Muted>
+              </Card>
+            )}
+            {canBuy && Platform.OS === 'ios' && current !== 'trip' && <Button title="Manage in Apple settings" kind="ghost" onPress={openSubscriptions} />}
           </>
         ) : (
           <>
@@ -242,6 +283,7 @@ const styles = StyleSheet.create({
   benefit: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   benefitEmoji: { fontSize: 28, width: 40, textAlign: 'center' },
   plan: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 2, borderColor: color.line },
+  switchCard: { borderWidth: 2, borderColor: color.brand },
   planOn: { borderColor: color.brand, backgroundColor: color.brandSoft },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: color.line, alignItems: 'center', justifyContent: 'center', backgroundColor: color.card },
   radioOn: { borderColor: color.brand },
