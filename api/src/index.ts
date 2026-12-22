@@ -30,6 +30,8 @@ import { accountOf, forgetAccount, paymentsOn, syncAccount, type Account } from 
 import { CATALOG_JSON, LANGUAGES, LEVELS, SCENARIOS, VOCABULARY } from './catalog';
 import { buddy, disconnect } from './buddies';
 import { fail } from './errors';
+import { landingPage } from './landing';
+import { LOGO_JPEG_BASE64 } from './logo';
 import { joinPage, privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { picturesFor } from './pictures';
@@ -118,7 +120,7 @@ const tooLarge = () => fail(413, 'That request is too large.');
 const recordingLimit = bodyLimit({ maxSize: 1.5 * KB * KB, onError: tooLarge });
 const jsonLimit = bodyLimit({ maxSize: 256 * KB, onError: tooLarge }); // room for a long conversation's history
 
-app.use('*', secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], styleSrc: ["'unsafe-inline'"], frameAncestors: ["'none'"] } }));
+app.use('*', secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], styleSrc: ["'unsafe-inline'"], imgSrc: ["'self'"], frameAncestors: ["'none'"] } }));
 app.use('*', (c, next) => (c.req.path === '/v1/transcribe' ? recordingLimit : jsonLimit)(c, next));
 
 
@@ -137,6 +139,9 @@ app.notFound((c) => c.json({ detail: 'Not found.' }, 404));
 app.get('/health', (c) =>
   c.json({ status: 'ok', payments: (c.env.PAYMENTS as string) === 'on', natural_voices: !!c.env.TTS_API_KEY, pictures: !!c.env.PICTURES_API_KEY }),
 );
+app.get('/', (c) => c.html(landingPage(c.env, new URL(c.req.url).origin), 200, { 'Cache-Control': 'public, max-age=300' }));
+const LOGO = Uint8Array.from(atob(LOGO_JPEG_BASE64), (ch) => ch.charCodeAt(0));
+app.get('/icon.jpg', (c) => c.body(LOGO, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }));
 app.get('/privacy', (c) => c.html(privacyPage(c.env)));
 app.get('/terms', (c) => c.html(termsPage(c.env)));
 app.get('/support', (c) => c.html(supportPage(c.env)));

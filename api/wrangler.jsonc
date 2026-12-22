@@ -30,6 +30,7 @@
     "APP_NAME": "LocalSpeak",
     "LEGAL_ENTITY": "",                 // your name or company
     "SUPPORT_EMAIL": "support@localspeak.app",
+    "APP_STORE_URL": "",                // the app's App Store page (https://apps.apple.com/…); empty shows "Coming soon" on the landing page
     "GOVERNING_LAW": "",                // e.g. "the State of California, USA"
     "LEGAL_DATE": "December 16, 2026",   // when the privacy policy and terms last changed
 
