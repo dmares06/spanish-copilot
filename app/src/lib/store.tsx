@@ -27,6 +27,7 @@ export type TripPlan = PlaceTrip;
 export type ListeningCard = { scope: string; id: string; line: Phrase; day: string };
 export type AppState = {
   buddyEnabled?: boolean;
+  seen?: string[]; // one-time tips and offers already shown (see lib/tips.ts)
   buddyPracticeAt?: number;
   goalReminders?: boolean;
   listening: ListeningCard[];
@@ -78,6 +79,7 @@ type Store = {
   state: AppState;
   ready: boolean;
   set: (patch: Partial<AppState>) => void;
+  markSeen: (...ids: string[]) => void; // a one-time tip or offer has been shown
   earn: (xp: number) => void; // XP for practice outside a scene; counts toward the streak
   finishScene: (o: { focus?: number; opening?: Phrase; scenarioId: string; independent: boolean; twist: boolean; stars: number; xp: number; isDaily: boolean; hints: number; goals: number; total: number }) => void;
   savePhrase: (phrase: Phrase) => void;
@@ -160,11 +162,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Stays the same function across state changes, so effects can depend on it without re-running each time.
   const set = useCallback((patch: Partial<AppState>) => setState((s) => ({ ...s, ...patch })), []);
 
+  const markSeen = useCallback((...ids: string[]) => setState((s) => {
+    const fresh = ids.filter((id) => !s.seen?.includes(id));
+    return fresh.length ? { ...s, seen: [...(s.seen ?? []), ...fresh] } : s;
+  }), []);
+
   const store = useMemo<Store>(
     () => ({
       state,
       ready,
       set,
+      markSeen,
       earn: (xp) => setState((s) => ({ ...s, xp: s.xp + xp, buddyPracticeAt: s.buddyEnabled ? Date.now() : undefined, streak: bumpStreak(s.streak) })),
 
       finishScene: ({ focus, opening, scenarioId, independent, twist, stars, xp, isDaily, hints, goals, total }) =>
@@ -230,7 +238,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await AsyncStorage.removeItem(STORAGE_KEY);
       },
     }),
-    [state, ready, set],
+    [state, ready, set, markSeen],
   );
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
