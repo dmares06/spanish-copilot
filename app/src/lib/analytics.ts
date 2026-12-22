@@ -45,6 +45,7 @@ export type Events = {
   purchase_restored: { pro: boolean };
   phrase_reviewed: { knew_it: boolean };
   trip_set: { days_until: number | null };
+  trip_offer: { action: 'viewed' | 'opened' | 'dismissed'; days_until: number | null }; // the one-time trip-pass card after a first conversation
 };
 
 export function track<E extends keyof Events>(event: E, properties: Events[E]): void {

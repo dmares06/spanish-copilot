@@ -447,6 +447,27 @@ describe('limits', () => {
   });
 });
 
+describe('landing page', () => {
+  it('serves the page and its logo, and links the App Store only once there is a real link', async () => {
+    const response = await call('/');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Security-Policy')).toContain("img-src 'self'");
+    const html = await response.text();
+    expect(html).toContain('Rehearse the conversations');
+    expect(html).toContain('Coming soon to the App Store');
+    expect(html).not.toContain('<script');
+
+    const live = await (await call('/', { env: withEnv({ APP_STORE_URL: 'https://apps.apple.com/app/id123' }) })).text();
+    expect(live).toContain('href="https://apps.apple.com/app/id123"');
+    const bad = await (await call('/', { env: withEnv({ APP_STORE_URL: 'javascript:alert(1)' }) })).text();
+    expect(bad).toContain('Coming soon to the App Store');
+
+    const logo = await call('/icon.jpg');
+    expect(logo.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(new Uint8Array(await logo.arrayBuffer()).slice(0, 2)).toEqual(new Uint8Array([0xff, 0xd8]));
+  });
+});
+
 describe('buddy invite link', () => {
   it('opens the app with the code from a tappable web page', async () => {
     const code = 'ab'.repeat(16);

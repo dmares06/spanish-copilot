@@ -1,12 +1,16 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
+import { useAccount } from '@/lib/account';
 import { APP_NAME } from '@/lib/app';
+import { track } from '@/lib/analytics';
 import { useCatalog } from '@/lib/catalog';
 import { RANKS, twistOpen, XP } from '@/lib/progress';
+import { loadOffers, storeAvailable } from '@/lib/purchases';
 import { sceneKey, useStore } from '@/lib/store';
-import { tripReadiness } from '@/lib/trip';
+import { TRIP_OFFER, tripOfferText } from '@/lib/tips';
+import { daysUntil, tripReadiness } from '@/lib/trip';
 import type { Country, Level } from '@/lib/types';
 import { Body, Button, Card, H1, H2, Label, Muted, Notice } from '@/ui/kit';
 import { Pip } from '@/ui/Pip';
@@ -23,9 +27,29 @@ const TWIST_HEADLINE = ['Tough one', 'You kept going', 'Handled it!', 'Unflappab
 type Props = { session: SceneSession; title: string; languageName: string; country: Country; level: Level };
 
 export function Results({ session, title, languageName, country, level }: Props) {
-  const { state } = useStore();
+  const { state, markSeen } = useStore();
   const { catalog } = useCatalog();
+  const { account } = useAccount();
   const { outcome, review, start, goals, goalsDone, error, begin } = session;
+  // The trip pass, offered once: on the first results screen a free learner sees. Leaving the screen counts as seen.
+  const [offering] = useState(() => !state.seen?.includes(TRIP_OFFER));
+  const offer = offering && !state.seen?.includes(TRIP_OFFER) && storeAvailable && !!account?.payments && !account.pro;
+  const tripDays = state.trip ? daysUntil(state.trip.date) : null;
+  const [tripPrice, setTripPrice] = useState('');
+  const offered = useRef(false);
+  useEffect(() => {
+    if (!offer || offered.current) return;
+    offered.current = true;
+    track('trip_offer', { action: 'viewed', days_until: tripDays });
+    loadOffers().then((list) => setTripPrice(list.find((o) => o.id === 'trip')?.price ?? '')).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- counted once, with the trip as it was then
+  }, [offer]);
+  useEffect(() => () => { if (offered.current) markSeen(TRIP_OFFER); }, [markSeen]);
+  const seePass = () => {
+    track('trip_offer', { action: 'opened', days_until: tripDays });
+    markSeen(TRIP_OFFER);
+    router.push('/upgrade');
+  };
   const [quizzing, setQuizzing] = useState(false);
   // The quiz draws on the phrases this scene taught: the cheat sheet plus the coach's picks.
   const quizItems = useMemo(() => {
@@ -106,6 +130,15 @@ export function Results({ session, title, languageName, country, level }: Props)
               : 'You met every goal. Try answering twice without opening hints.'} />
             {Platform.OS !== 'web' && state.reminderHour === null &&
               <Button title="Choose a reminder time" kind="ghost" onPress={() => router.push('/me')} />}
+          </Card>
+        )}
+
+        {offer && (
+          <Card style={[styles.card, styles.offer]}>
+            <Label>✈️ Trip pass</Label>
+            <Body>{tripOfferText(tripDays)}</Body>
+            <Button title={tripPrice ? `See the trip pass · ${tripPrice}` : 'See the trip pass'} onPress={seePass} />
+            <Button title="Not now" kind="ghost" onPress={() => (track('trip_offer', { action: 'dismissed', days_until: tripDays }), markSeen(TRIP_OFFER))} style={styles.share} />
           </Card>
         )}
 
@@ -197,6 +230,7 @@ const styles = StyleSheet.create({
   xp: { fontSize: 20, fontWeight: '800', color: color.brand },
   share: { minHeight: 40 },
   card: { gap: space.sm },
+  offer: { borderWidth: 2, borderColor: color.brand },
   unlock: { backgroundColor: color.warnSoft },
   loading: { alignItems: 'center', gap: space.sm, padding: space.lg },
   fix: { gap: 2, paddingVertical: space.xs },

@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Linki
 
 import { repeatedMiss, wordsOf } from '@/lib/pronunciation';
 import { rates, speeds, type Speed } from '@/lib/speed';
+import { passedTips, tipFor } from '@/lib/tips';
 import { useStore } from '@/lib/store';
 import { pauseFor } from '@/lib/turnTaking';
 import type { Country, Language, Level, Picture } from '@/lib/types';
@@ -24,7 +25,14 @@ type Props = { speed: Speed; baseRate: number; session: SceneSession; language: 
  */
 export function Conversation({ session, language, country, level, speed, baseRate }: Props) {
   const { messages, goals, goalsDone, hints, busy, error, needsUpgrade, listenCue, send, askForHints, speak, playMine, clearError } = session;
-  const { state: { handsFree, immersion }, set } = useStore();
+  const { state: { handsFree, immersion, seen = [] }, set, markSeen } = useStore();
+  // One-time tips for a first conversation: one per moment, until the learner has said three lines.
+  const userTurns = messages.filter((m) => m.role === 'user').length;
+  const tip = messages.length > 0 ? tipFor(userTurns, seen, handsFree) : null;
+  useEffect(() => {
+    const passed = passedTips(userTurns, seen);
+    if (passed.length) markSeen(...passed);
+  }, [userTurns, seen, markSeen]);
   const [coaching, setCoaching] = useState(false);
   const [spoken, setSpoken] = useState<string[]>([]);
   const words = [...new Set([...(session.start?.phrases ?? []), ...hints, ...messages.filter(m => m.role === 'assistant').slice(-1)]
@@ -162,6 +170,14 @@ export function Conversation({ session, language, country, level, speed, baseRat
           style={{ paddingVertical: space.sm, alignItems: 'center' }}>
           <Text style={styles.action}>{suggested ? 'Pip · Did you mean “' + suggested + '”? Practice it' : 'Word coach · Practice pronunciation'}</Text>
         </Pressable>
+        {tip && !error && !note && (
+          <View style={styles.tip} accessibilityRole="alert">
+            <Text style={styles.tipText}>{tip.text}</Text>
+            <Pressable accessibilityRole="button" onPress={() => (tap(), markSeen(tip.id))} hitSlop={10}>
+              <Text style={styles.tipAction}>Got it</Text>
+            </Pressable>
+          </View>
+        )}
         {(error || note) && <Notice text={error ?? note!} action={error && needsUpgrade ? { title: 'See plans', onPress: () => router.push('/upgrade') } : undefined} />}
         {typing ? (
           <View style={styles.typeRow}>
@@ -365,6 +381,9 @@ const styles = StyleSheet.create({
   credit: { fontSize: 11, color: color.muted, textDecorationLine: 'underline' },
   correction: { backgroundColor: color.warnSoft, borderRadius: radius.md, padding: 10 },
   correctionText: { fontSize: 14, lineHeight: 19, color: color.warn },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.lg, backgroundColor: color.brandSoft, borderWidth: 1, borderColor: color.brand },
+  tipText: { flex: 1, fontSize: 15, lineHeight: 20, color: color.ink },
+  tipAction: { fontSize: 15, fontWeight: '800', color: color.brand },
   dock: { padding: space.lg, paddingTop: space.md, gap: space.sm, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.bg },
   micRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xxl },
   side: { width: 52, height: 52, borderRadius: 26 },
