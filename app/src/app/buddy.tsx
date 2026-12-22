@@ -51,7 +51,7 @@ export default function BuddyScreen() {
   return <Screen>
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.row}>
-        <IconButton icon="‹" label="Back" onPress={() => router.back()} />
+        <IconButton icon="‹" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
         <H1>Travel buddy</H1>
       </View>
       <Pip happy={buddy?.status === 'paired' && buddy.mine && buddy.theirs}
