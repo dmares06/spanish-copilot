@@ -30,6 +30,9 @@ const money = (amount: number, currency: string) => {
     return `${amount.toFixed(2)} ${currency}`;
   }
 };
+/** Leaves the plans screen: back to where the learner came from, or home when it was opened first (a link, a reload). */
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
 const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Plans and prices. Opens when the free plan runs out, or from Settings. */
@@ -109,7 +112,7 @@ export default function Upgrade() {
   return (
     <Screen>
       <View style={styles.bar}>
-        <IconButton icon="✕" label="Close" onPress={() => router.back()} />
+        <IconButton icon="✕" label="Close" onPress={leave} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         {account?.pro ? (
@@ -240,7 +243,7 @@ function StorePaywall({ onUnavailable }: { onUnavailable: () => void }) {
     setNote(null);
     try {
       const fresh = await sync();
-      if (fresh.pro) return router.back();
+      if (fresh.pro) return leave();
       setNote(bought ? "Paid, but it hasn't shown up yet. Close this and tap Restore purchases in a moment." : 'No active plan was found for this Apple account.');
     } catch (e) {
       setNote((e as Error).message);
@@ -264,7 +267,7 @@ function StorePaywall({ onUnavailable }: { onUnavailable: () => void }) {
         }}
         onPurchaseError={() => setNote("The purchase didn't go through. You have not been charged.")}
         onRestoreError={() => setNote("Couldn't restore purchases. Check your connection and try again.")}
-        onDismiss={() => router.back()}
+        onDismiss={leave}
       />
     </View>
   );
