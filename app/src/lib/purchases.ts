@@ -18,7 +18,7 @@ const API_KEY = Platform.select({ ios: process.env.EXPO_PUBLIC_REVENUECAT_IOS_KE
 export type OfferId = 'monthly' | 'annual' | 'trip' | 'topup';
 const PACKAGE_ID: Record<OfferId, string> = { monthly: '$rc_monthly', annual: '$rc_annual', trip: 'trip_pass', topup: 'voice_topup' };
 
-export type Offer = { id: OfferId; price: string; amount: number; currency: string; handle: unknown };
+export type Offer = { id: OfferId; product: string; price: string; amount: number; currency: string; handle: unknown };
 
 /** False where purchases can't be made (the web build, or a build without a store key). */
 export const storeAvailable = !!API_KEY;
@@ -74,6 +74,15 @@ export function watchCustomerInfo(onChange: (info: CustomerInfo) => void): () =>
 }
 
 /**
+ * Which subscription the store says is active: the product id behind the `pro` entitlement, or null
+ * (no subscription: the free plan, or a trip pass, which grants the plan without the entitlement).
+ */
+export async function activeSubscription(): Promise<string | null> {
+  const info = await customerInfo();
+  return info.entitlements.active[ENTITLEMENT]?.productIdentifier ?? null;
+}
+
+/**
  * RevenueCat's Customer Center: the learner sees their plan, restores purchases, cancels, asks for a
  * refund or changes plan, without leaving the app. `onChange` runs after a restore.
  */
@@ -93,7 +102,7 @@ export async function loadOffers(): Promise<Offer[]> {
   const packages = (await Purchases.getOfferings()).current?.availablePackages ?? [];
   return (Object.keys(PACKAGE_ID) as OfferId[]).flatMap((id) => {
     const found = packages.find((p) => p.identifier === PACKAGE_ID[id]);
-    return found ? [{ id, price: found.product.priceString, amount: found.product.price, currency: found.product.currencyCode, handle: found }] : [];
+    return found ? [{ id, product: found.product.identifier, price: found.product.priceString, amount: found.product.price, currency: found.product.currencyCode, handle: found }] : [];
   });
 }
 

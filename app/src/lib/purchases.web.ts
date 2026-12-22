@@ -14,3 +14,4 @@ export const hasPlan = (_info: unknown) => false;
 export const customerInfo = () => unavailable();
 export const watchCustomerInfo = (_onChange: (info: never) => void) => () => {};
 export const presentCustomerCenter = (_onChange: () => void): Promise<void> => unavailable();
+export const activeSubscription = (): Promise<string | null> => unavailable();

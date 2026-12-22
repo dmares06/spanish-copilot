@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useAccount } from '@/lib/account';
 import { factsFor } from '@/lib/achievements';
 import { BADGES, weekProgress } from '@/lib/badges';
 import { useCatalog } from '@/lib/catalog';
@@ -11,6 +10,7 @@ import { sceneKey, useStore } from '@/lib/store';
 import { daysUntil } from '@/lib/trip';
 import { useToday } from '@/ui/DailyPractice';
 import { Body, Button, Card, H1, H2, Label, Muted, ProgressBar, Screen } from '@/ui/kit';
+import { PlanCard } from '@/ui/PlanCard';
 import { ReminderPicker } from '@/ui/ReminderPicker';
 import { color, radius, space } from '@/ui/theme';
 
@@ -18,7 +18,6 @@ import { color, radius, space } from '@/ui/theme';
 export default function Me() {
   const { state } = useStore();
   const { catalog } = useCatalog();
-  const { account } = useAccount();
   const practice = usePractice();
   const today = useToday();
 
@@ -62,6 +61,8 @@ export default function Me() {
             </View>
           </Card>
         )}
+
+        <PlanCard />
 
         <Card style={styles.streak}>
           <Text style={styles.flame}>🔥</Text>
@@ -135,7 +136,6 @@ export default function Me() {
 
         <ReminderPicker />
         <Button title={state.buddyEnabled ? '🤝 My travel buddy' : '🤝 Practice with a travel buddy'} kind="secondary" onPress={() => router.push('/buddy')} />
-        {account?.payments && !account.pro && <Button title="View plans" kind="secondary" onPress={() => router.push('/upgrade')} />}
         <Muted style={styles.note}>Your progress is kept on this phone. There is no account.</Muted>
       </ScrollView>
     </Screen>
