@@ -45,7 +45,7 @@ Create the app record, then under Monetization:
 
 ## 5. RevenueCat 📱
 
-**Test first with the Test Store (no App Store setup needed).** Only the `development` build uses the Test Store key (`test_…`): RevenueCat allows it in debug builds only, and a release build (`preview`, TestFlight, App Store) that has it shows a "wrong API key" alert and stops. Purchases there are simulated and never charge anyone. `preview` and `production` use the App Store key (`appl_…`) once it exists; until then they show no purchases.
+**Test first with the Test Store (no App Store setup needed).** Only the `development` build uses the Test Store key (`test_…`): RevenueCat allows it in debug builds only, and a release build (`preview`, TestFlight, App Store) that has it shows a "wrong API key" alert and stops. Purchases there are simulated and never charge anyone. `preview` and `production` use the App Store key (`appl_…`), set in `app/eas.json`: real App Store products, bought with a sandbox Apple account in TestFlight.
 
 - [ ] In RevenueCat → **Product catalog → Products**, add to the **Test Store**: a monthly subscription, an annual subscription, a consumable `trip_pass_30d` and a consumable `voice_topup_300`, with prices
 - [ ] **Entitlements**: create `pro` and attach **only** the monthly and annual subscriptions

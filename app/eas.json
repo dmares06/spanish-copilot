@@ -16,7 +16,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://copiloto-api.dylanmares06.workers.dev",
         "EXPO_PUBLIC_POSTHOG_KEY": "phc_CeCWyqKRzsz7kGP7unnDEyngRatcE8D3fLfB9YpE5kMJ",
-        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_krQzcAGwXzypJdROBUYLruKuymw"
       }
     },
     "production": {
@@ -24,7 +25,8 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://copiloto-api.dylanmares06.workers.dev",
         "EXPO_PUBLIC_POSTHOG_KEY": "phc_CeCWyqKRzsz7kGP7unnDEyngRatcE8D3fLfB9YpE5kMJ",
-        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com"
+        "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
+        "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_krQzcAGwXzypJdROBUYLruKuymw"
       }
     }
   },
