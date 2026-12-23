@@ -77,11 +77,24 @@ section{padding:72px 0}
 .scenes{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:32px}
 .scene{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:10px}
 .scene .where{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.scene .b{max-width:100%;font-size:15px}
-.ticket{display:grid;grid-template-columns:repeat(3,1fr);margin-top:32px;background:var(--card);border:2px solid var(--ink);border-radius:22px}
-.ticket>div{padding:26px}
-.ticket>div+div{border-left:2px dashed var(--ink)}
-.step{font-size:13px;font-weight:800;letter-spacing:.12em;color:var(--brand);margin-bottom:8px}
+.scene .b{max-width:92%;font-size:15px}
+.scene.live{border-color:var(--brand);box-shadow:0 14px 30px -18px rgba(80,40,10,.4)}
+.scene{transition:border-color .3s,box-shadow .3s}
+.scene .me{align-self:flex-end}
+.playing .line{opacity:0;transform:translateY(8px);transition:opacity .35s,transform .35s}
+.playing .line.said{opacity:1;transform:none}
+.deck{display:grid;gap:18px;margin-top:32px}
+.pass{display:grid;grid-template-columns:132px 1fr;background:var(--card);border:2px solid var(--ink);border-radius:22px;overflow:hidden}
+.pass>div{padding:26px}
+.pass .stub{border-right:2px dashed var(--ink);font-size:13px;font-weight:800;letter-spacing:.12em;color:var(--brand);background:var(--brand-soft)}
+.pass .stub b{display:block;font-size:44px;letter-spacing:-.02em;line-height:1;color:var(--ink);margin-bottom:6px}
+.pass h3{font-size:24px}
+.pass .small{font-size:17px}
+.stacked.how{padding:0;height:calc(100vh + 150vh)}
+.stacked .pin{position:sticky;top:0;height:100vh;height:100svh;display:flex;align-items:center}
+.stacked .pin>.wrap{width:100%}
+.stacked .deck{display:block;position:relative;height:250px;max-width:820px}
+.stacked .pass{position:absolute;inset:0 0 auto 0;min-height:210px;will-change:transform;box-shadow:0 18px 40px -22px rgba(80,40,10,.45)}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start}
 .list{list-style:none;padding:0;margin:0;display:grid;gap:14px}
 .list li{padding-left:30px;position:relative}
@@ -95,28 +108,52 @@ footer nav{display:flex;gap:20px}
 @media (max-width:860px){
   .hero,.split{grid-template-columns:1fr;gap:40px}
   .hero{padding-top:12px}
-  .scenes,.ticket{grid-template-columns:1fr}
-  .ticket>div+div{border-left:0;border-top:2px dashed var(--ink)}
+  .scenes{grid-template-columns:1fr}
+  .pass{grid-template-columns:1fr}
+  .pass>div{padding:18px 20px}
+  .pass .stub{border-right:0;border-bottom:2px dashed var(--ink);display:flex;align-items:baseline;gap:12px}
+  .pass .stub b{font-size:30px;margin:0}
+  .stacked .deck{height:300px}
+  .stacked .pass{min-height:250px}
   section{padding:56px 0}
   .phone{transform:none}
 }
 `;
 
-const SCENES = [
+/** Three short conversations, each in the language of the place. `me` marks the traveler's lines. */
+const SCENES: { where: string; lines: [text: string, meaning: string, me?: true][] }[] = [
   {
     where: '🏨 Hotel check-in · Madrid',
-    them: ['¿Tiene una reserva?', 'Do you have a reservation?'],
-    me: ['Sí, dos noches, a nombre de Taylor.', 'Yes, two nights, under Taylor.'],
+    lines: [
+      ['¡Buenas tardes! ¿Tiene una reserva?', 'Good afternoon! Do you have a reservation?'],
+      ['Sí, dos noches, a nombre de Taylor.', 'Yes, two nights, under Taylor.', true],
+      ['Perfecto. ¿Me deja su pasaporte?', 'Perfect. May I see your passport?'],
+      ['Claro. ¿A qué hora es el desayuno?', 'Of course. What time is breakfast?', true],
+      ['De siete a diez. Habitación 204.', 'From seven to ten. Room 204.'],
+      ['¡Muchas gracias!', 'Thank you very much!', true],
+    ],
   },
   {
     where: '🍝 Dinner · Rome',
-    them: ['Avete già scelto?', 'Have you decided?'],
-    me: ['Per me la carbonara, e un bicchiere di rosso.', "I'll have the carbonara, and a glass of red."],
+    lines: [
+      ['Buonasera! Avete prenotato?', 'Good evening! Do you have a booking?'],
+      ['Sì, un tavolo per due, alle otto.', 'Yes, a table for two, at eight.', true],
+      ['Prego. Avete già scelto?', 'This way. Have you decided?'],
+      ['Per me la carbonara, e un bicchiere di rosso.', 'The carbonara for me, and a glass of red.', true],
+      ['Ottima scelta. Altro?', 'Great choice. Anything else?'],
+      ['No, grazie. Poi il conto, per favore.', 'No, thanks. Then the check, please.', true],
+    ],
   },
   {
     where: '🚆 Train station · Kyoto',
-    them: ['どちらまで行かれますか？', 'Where are you headed?'],
-    me: ['奈良までお願いします。何番線ですか？', 'To Nara, please. Which platform?'],
+    lines: [
+      ['こんにちは。どちらまで行かれますか？', 'Hello. Where are you headed?'],
+      ['奈良までお願いします。', 'To Nara, please.', true],
+      ['片道ですか、往復ですか？', 'One way or round trip?'],
+      ['往復でお願いします。何番線ですか？', 'Round trip, please. Which platform?', true],
+      ['8番線です。10分後に出発します。', 'Platform 8. It leaves in ten minutes.'],
+      ['ありがとうございます！', 'Thank you!', true],
+    ],
   },
 ];
 
@@ -175,22 +212,21 @@ export function landingPage(env: Env, origin: string): string {
   <div class="eyebrow">Your itinerary, not a syllabus</div>
   <h2 class="serif">Ten conversations beat ten thousand flashcards.</h2>
   <p class="lede">Tell ${name} where you're going and what you'll do. It builds the scenes you'll walk into and plays the other side.</p>
-  <div class="scenes">
-    ${SCENES.map((s) => `<div class="scene"><div class="where">${s.where}</div>
-      <div class="b them">${s.them[0]}<small>${escape(s.them[1])}</small></div>
-      <div class="b me" style="align-self:flex-end">${s.me[0]}<small>${escape(s.me[1])}</small></div></div>`).join('\n    ')}
+  <div class="scenes" id="scenes">
+    ${SCENES.map((scene) => `<div class="scene"><div class="where">${scene.where}</div>
+      ${scene.lines.map(([text, meaning, me]) => `<div class="b ${me ? 'me' : 'them'} line">${text}<small>${escape(meaning)}</small></div>`).join('\n      ')}</div>`).join('\n    ')}
   </div>
 </div></section>
 
-<section class="leg"><div class="wrap">
+<section class="leg how" id="how"><div class="pin"><div class="wrap">
   <div class="eyebrow">How it works</div>
   <h2 class="serif">From booking to boarding.</h2>
-  <div class="ticket">
-    <div><div class="step">01 · PLAN</div><h3>Share your trip</h3><p class="small">Paste your itinerary or pick what you'll do. Choose your destination, your date and your level.</p></div>
-    <div><div class="step">02 · REHEARSE</div><h3>Talk it through</h3><p class="small">Speak out loud in a two-minute scene. Stuck? Ask for a hint, replay a line, or slow it down.</p></div>
-    <div><div class="step">03 · LAND READY</div><h3>See what's ready</h3><p class="small">After each scene, a coach shows what to say better. Your trip page tracks which conversations you can handle on your own.</p></div>
+  <div class="deck" id="deck">
+    <div class="pass"><div class="stub"><b>01</b>PLAN</div><div><h3>Share your trip</h3><p class="small">Paste your itinerary or pick what you'll do. Choose your destination, your date and your level.</p></div></div>
+    <div class="pass"><div class="stub"><b>02</b>REHEARSE</div><div><h3>Talk it through</h3><p class="small">Speak out loud in a two-minute scene. Stuck? Ask for a hint, replay a line, or slow it down.</p></div></div>
+    <div class="pass"><div class="stub"><b>03</b>LAND READY</div><div><h3>See what's ready</h3><p class="small">After each scene, a coach shows what to say better. Your trip page tracks which conversations you can handle on your own.</p></div></div>
   </div>
-</div></section>
+</div></div></section>
 
 <section class="band leg"><div class="wrap split">
   <div>
