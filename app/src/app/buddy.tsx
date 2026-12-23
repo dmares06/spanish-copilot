@@ -2,7 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { api, BASE_URL, type Buddy } from '@/lib/api';
+import { api, type Buddy } from '@/lib/api';
+import { SITE_URL } from '@/lib/app';
 import { useStore } from '@/lib/store';
 import { Body, Button, Card, H1, H2, IconButton, Muted, Notice, Screen } from '@/ui/kit';
 import { Pip } from '@/ui/Pip';
@@ -12,7 +13,7 @@ import { color, space } from '@/ui/theme';
 /** The code inside whatever was pasted: the code itself, or the whole invite message or link. */
 const codeIn = (text: string) => /[a-f0-9]{32}/i.exec(text)?.[0].toLowerCase() ?? '';
 
-const inviteMessage = (invite: string) => `Be my travel buddy! Tap to pair up and practice together: ${BASE_URL}/join/${invite}`;
+const inviteMessage = (invite: string) => `Be my travel buddy! Tap to pair up and practice together: ${SITE_URL}/join/${invite}`;
 
 export default function BuddyScreen() {
   const { set } = useStore();

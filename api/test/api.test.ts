@@ -466,6 +466,18 @@ describe('landing page', () => {
     const bad = await (await call('/', { env: withEnv({ APP_STORE_URL: 'javascript:alert(1)' }) })).text();
     expect(bad).toContain('Coming soon to the App Store');
 
+    // Shared links show a card: a title, a line of text and the 1200 × 630 picture.
+    expect(html).toContain('<meta property="og:image" content="https://api.test/share.jpg">');
+    expect(html).toContain('summary_large_image');
+    expect(html).not.toContain('apple-itunes-app');
+    expect(live).toContain('<meta name="apple-itunes-app" content="app-id=123">');
+    const card = await call('/share.jpg');
+    expect(card.headers.get('Content-Type')).toBe('image/jpeg');
+    expect((await card.arrayBuffer()).byteLength).toBeGreaterThan(20_000);
+    const invite = await (await call(`/join/${'ab'.repeat(16)}`)).text();
+    expect(invite).toContain('og:title" content="Be my travel buddy on');
+    expect(invite).toContain('https://api.test/share.jpg');
+
     const logo = await call('/icon.jpg');
     expect(logo.headers.get('Content-Type')).toBe('image/jpeg');
     expect(new Uint8Array(await logo.arrayBuffer()).slice(0, 2)).toEqual(new Uint8Array([0xff, 0xd8]));

@@ -32,6 +32,7 @@ import { buddy, disconnect } from './buddies';
 import { fail } from './errors';
 import { landingPage } from './landing';
 import { LOGO_JPEG_BASE64 } from './logo';
+import { SHARE_CARD_JPEG_BASE64 } from './sharecard';
 import { PLANE_JS } from './plane';
 import { joinPage, privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
@@ -142,6 +143,8 @@ app.get('/health', (c) =>
 );
 app.get('/', (c) => c.html(landingPage(c.env, new URL(c.req.url).origin), 200, { 'Cache-Control': 'public, max-age=300' }));
 const LOGO = Uint8Array.from(atob(LOGO_JPEG_BASE64), (ch) => ch.charCodeAt(0));
+const SHARE_CARD = Uint8Array.from(atob(SHARE_CARD_JPEG_BASE64), (ch) => ch.charCodeAt(0));
+app.get('/share.jpg', (c) => c.body(SHARE_CARD, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }));
 app.get('/plane.js', (c) => c.body(PLANE_JS, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' }));
 app.get('/icon.jpg', (c) => c.body(LOGO, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }));
 app.get('/privacy', (c) => c.html(privacyPage(c.env)));
@@ -150,7 +153,7 @@ app.get('/support', (c) => c.html(supportPage(c.env)));
 app.get('/join/:code', (c) => {
   const code = c.req.param('code').toLowerCase();
   if (!/^[a-f0-9]{32}$/.test(code)) return c.html(supportPage(c.env), 404);
-  return c.html(joinPage(c.env, code));
+  return c.html(joinPage(c.env, code, new URL(c.req.url).origin));
 });
 
 app.get('/v1/catalog', (c) =>
