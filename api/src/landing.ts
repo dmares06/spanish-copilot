@@ -61,8 +61,10 @@ p{margin:0 0 14px}
 .route{fill:none;stroke:var(--brand);stroke-width:2;stroke-dasharray:2 9;stroke-linecap:round;opacity:.45}
 .plane{position:absolute;top:0;left:0;width:var(--size,34px);height:var(--size,34px);transition:transform .25s ease-out;will-change:transform}
 .plane svg{display:block;width:100%;height:100%;fill:var(--brand);stroke:#fff;stroke-width:1.4;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 3px 4px rgba(80,40,10,.3))}
-.glyph{position:absolute;font-weight:800;line-height:1;color:var(--blue);transform:translate(-50%,-50%);animation:drop 1.5s ease-in forwards;text-shadow:0 0 6px #fff}
-@keyframes drop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}15%{opacity:.9;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,70px))) rotate(var(--turn,0deg)) scale(.8)}}
+.beam{fill:none;stroke:var(--blue);stroke-linecap:round;transition:stroke-dashoffset .25s ease-out,stroke-dasharray .25s ease-out}
+.beam0{stroke-width:5;opacity:.22;filter:blur(3px)}
+.beam1{stroke-width:7;opacity:.4;filter:blur(2px)}
+.beam2{stroke-width:9;opacity:.85;filter:drop-shadow(0 0 6px var(--blue))}
 .say{position:absolute;transform:translate(-50%,calc(-100% - 30px)) scale(.9);opacity:0;transition:opacity .25s,transform .25s;background:var(--ink);color:#fff;padding:9px 16px 10px;border-radius:16px;text-align:center;white-space:nowrap;font-size:16px;line-height:1.25;box-shadow:0 8px 20px -8px rgba(80,40,10,.5)}
 .say.on{opacity:1;transform:translate(-50%,calc(-100% - 30px))}
 .say b{display:block}
