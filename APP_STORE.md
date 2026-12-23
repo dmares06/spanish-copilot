@@ -132,7 +132,7 @@ travel,phrasebook,trip,spanish,italian,japanese,french,german,speak,conversation
 |---|---|
 | Support URL | `https://localspeak.app/support` |
 | Marketing URL | `https://localspeak.app` |
-| Copyright | `2026 <your name or company>` |
+| Copyright | `2026 Dylan Mares` |
 | Version | `1.0.0` |
 
 ## 6. App Review information
