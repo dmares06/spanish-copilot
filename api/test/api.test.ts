@@ -455,7 +455,11 @@ describe('landing page', () => {
     const html = await response.text();
     expect(html).toContain('Rehearse the conversations');
     expect(html).toContain('Coming soon to the App Store');
-    expect(html).not.toContain('<script');
+    expect(html.match(/<script/g)).toHaveLength(1); // only the plane, from our own origin
+    expect(html).toContain('<script src="/plane.js" defer></script>');
+    const plane = await call('/plane.js');
+    expect(plane.headers.get('Content-Type')).toContain('text/javascript');
+    expect(await plane.text()).toContain('prefers-reduced-motion');
 
     const live = await (await call('/', { env: withEnv({ APP_STORE_URL: 'https://apps.apple.com/app/id123' }) })).text();
     expect(live).toContain('href="https://apps.apple.com/app/id123"');

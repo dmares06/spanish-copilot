@@ -9,7 +9,7 @@ const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': 
 const STYLE = `
 :root{--brand:#FF5A36;--brand-soft:#FFE7DF;--ink:#1f1b16;--muted:#6f665c;--bg:#fff8f0;--card:#fff;--line:#eadfd2;--good:#159A66;--good-soft:#DDF5EA}
 *{box-sizing:border-box}
-body{margin:0;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+body{margin:0;position:relative;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
 header{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
@@ -55,6 +55,18 @@ p{margin:0 0 14px}
 @keyframes a4{0%,54%{opacity:0;transform:translateY(8px)}58%,94%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes a5{0%,66%{opacity:0;transform:translateY(8px)}70%,94%{opacity:1;transform:none}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.s1,.s2,.s3,.s4,.s5{animation:none;opacity:1}}
+
+.sky{position:absolute;top:0;left:0;width:100%;pointer-events:none;overflow:hidden;z-index:2}
+.sky>svg{position:absolute;top:0;left:0}
+.route{fill:none;stroke:var(--brand);stroke-width:2;stroke-dasharray:2 9;stroke-linecap:round;opacity:.45}
+.plane{position:absolute;top:0;left:0;width:var(--size,34px);height:var(--size,34px);transition:transform .25s ease-out;will-change:transform}
+.plane svg{display:block;width:100%;height:100%;fill:var(--brand);stroke:#fff;stroke-width:1.4;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 3px 4px rgba(80,40,10,.3))}
+.say{position:absolute;transform:translate(-50%,calc(-100% - 20px)) scale(.9);opacity:0;transition:opacity .25s,transform .25s;background:var(--ink);color:#fff;padding:9px 16px 10px;border-radius:16px;text-align:center;white-space:nowrap;font-size:16px;line-height:1.25;box-shadow:0 8px 20px -8px rgba(80,40,10,.5)}
+.say.on{opacity:1;transform:translate(-50%,calc(-100% - 20px))}
+.say b{display:block}
+.say small{font-size:12px;opacity:.75}
+.say:after{content:"";position:absolute;left:50%;bottom:-6px;width:12px;height:12px;background:var(--ink);transform:translateX(-50%) rotate(45deg)}
+@media (max-width:860px){.say{font-size:14px;padding:7px 12px 8px}}
 
 section{padding:72px 0}
 .band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -151,7 +163,7 @@ export function landingPage(env: Env, origin: string): string {
 </main>
 </div>
 
-<section class="band"><div class="wrap">
+<section class="band leg"><div class="wrap">
   <div class="eyebrow">Your itinerary, not a syllabus</div>
   <h2 class="serif">Ten conversations beat ten thousand flashcards.</h2>
   <p class="lede">Tell ${name} where you're going and what you'll do. It builds the scenes you'll walk into and plays the other side.</p>
@@ -162,7 +174,7 @@ export function landingPage(env: Env, origin: string): string {
   </div>
 </div></section>
 
-<section><div class="wrap">
+<section class="leg"><div class="wrap">
   <div class="eyebrow">How it works</div>
   <h2 class="serif">From booking to boarding.</h2>
   <div class="ticket">
@@ -172,7 +184,7 @@ export function landingPage(env: Env, origin: string): string {
   </div>
 </div></section>
 
-<section class="band"><div class="wrap split">
+<section class="band leg"><div class="wrap split">
   <div>
     <div class="eyebrow">Not a language course</div>
     <h2 class="serif">You have a flight in three weeks, not three years.</h2>
@@ -193,15 +205,16 @@ export function landingPage(env: Env, origin: string): string {
   </div>
 </div></section>
 
-<section class="last"><div class="wrap">
+<section class="last leg"><div class="wrap">
   <h2 class="serif">Say it before you need it.</h2>
   <p>Your first conversations are free. Try one tonight, and walk up to that counter like you've done it before.</p>
   ${cta}
 </div></section>
 
-<div class="wrap"><footer>
+<div class="wrap leg"><footer>
   <span>© ${new Date().getFullYear()} ${escape(env.LEGAL_ENTITY || env.APP_NAME)}</span>
   <nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav>
 </footer></div>
+<script src="/plane.js" defer></script>
 </body></html>`;
 }
