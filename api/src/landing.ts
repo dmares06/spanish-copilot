@@ -127,13 +127,17 @@ export function landingPage(env: Env, origin: string): string {
   const cta = /^https:\/\/apps\.apple\.com\//.test(storeUrl)
     ? `<a class="cta" href="${escape(storeUrl)}"> Download on the App Store</a>`
     : `<span class="cta soon">Coming soon to the App Store</span>`;
+  // On an iPhone, Safari shows a banner that opens the app, or its App Store page, once the store link is set.
+  const appId = /\/id(\d+)/.exec(storeUrl)?.[1];
   const title = `${name} · Rehearse your trip's conversations`;
   const description = `Check in, order dinner, catch the train. ${env.APP_NAME} lets you practice the conversations your trip will really have, out loud, before you land.`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(description)}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
-<meta property="og:type" content="website"><meta property="og:image" content="${escape(origin)}/icon.jpg">
+<meta property="og:type" content="website"><meta property="og:url" content="${escape(origin)}/"><meta property="og:site_name" content="${name}">
+<meta property="og:image" content="${escape(origin)}/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">${appId ? `\n<meta name="apple-itunes-app" content="app-id=${appId}">` : ''}
 <link rel="icon" href="/icon.jpg"><link rel="apple-touch-icon" href="/icon.jpg">
 <meta name="theme-color" content="#fff8f0"><style>${STYLE}</style></head>
 <body>

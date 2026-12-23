@@ -25,9 +25,14 @@ const STYLE =
   'main{max-width:680px;margin:0 auto}h1{font-size:30px;line-height:1.2}h2{font-size:20px;margin-top:32px}' +
   'li{margin:6px 0}a{color:#c8321e}nav{margin-top:40px;font-size:15px}nav a{margin-right:16px}';
 
-function page(env: Env, title: string, body: string): string {
+/** `card`: how a link to the page looks when it is shared (title, a line of text, and the site's picture). */
+function page(env: Env, title: string, body: string, card?: { title: string; text: string; origin: string }): string {
+  const share = card
+    ? `<meta property="og:title" content="${escape(card.title)}"><meta property="og:description" content="${escape(card.text)}"><meta property="og:type" content="website"><meta property="og:site_name" content="${escape(env.APP_NAME)}">
+<meta property="og:image" content="${escape(card.origin)}/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`
+    : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escape(title)} · ${escape(env.APP_NAME)}</title><style>${STYLE}</style></head>
+<title>${escape(title)} · ${escape(env.APP_NAME)}</title><link rel="icon" href="/icon.jpg">${share}<style>${STYLE}</style></head>
 <body><main>${body}<nav><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/support">Support</a></nav></main></body></html>`;
 }
 
@@ -65,7 +70,7 @@ export function supportPage(env: Env): string {
  * The link a learner sends a travel buddy. Messages only make web links tappable, so the invite is a
  * web page that opens the app with the code filled in, and shows the code to paste if that fails.
  */
-export function joinPage(env: Env, code: string): string {
+export function joinPage(env: Env, code: string, origin: string): string {
   const app = `localspeak://buddy?code=${code}`;
   return page(
     env,
@@ -76,5 +81,6 @@ export function joinPage(env: Env, code: string): string {
 <p>Don't have the app yet? Install ${escape(env.APP_NAME)} from the App Store, then come back and tap the button, or open Me → Travel buddy and paste this code:</p>
 <p style="font:600 16px ui-monospace,monospace;word-break:break-all;user-select:all">${code}</p>
 <p>The invite expires 24 hours after it was made.</p>`,
+    { title: `Be my travel buddy on ${env.APP_NAME}`, text: 'Tap to pair up. Practice on the same day to build a shared streak.', origin },
   );
 }

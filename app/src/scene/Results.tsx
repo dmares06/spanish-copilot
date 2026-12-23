@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 
 import { useAccount } from '@/lib/account';
-import { APP_NAME } from '@/lib/app';
+import { APP_NAME, SITE_URL } from '@/lib/app';
 import { track } from '@/lib/analytics';
 import { useCatalog } from '@/lib/catalog';
 import { RANKS, twistOpen, XP } from '@/lib/progress';
@@ -71,7 +71,7 @@ export function Results({ session, title, languageName, country, level }: Props)
   const missed = goals.findIndex((_, i) => !goalsDone.includes(i + 1));
   const share = () => {
     const stars = '★'.repeat(outcome.stars) + '☆'.repeat(3 - outcome.stars);
-    const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with ${APP_NAME}.`;
+    const message = `${stars} “${title}” in ${languageName} ${country.flag}\nI practiced it out loud with ${APP_NAME}.\n${SITE_URL}`;
     Share.share({ message }).catch(() => {}); // dismissed, or sharing isn't available here
   };
 
