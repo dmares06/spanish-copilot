@@ -32,6 +32,7 @@ import { buddy, disconnect } from './buddies';
 import { fail } from './errors';
 import { landingPage } from './landing';
 import { LOGO_JPEG_BASE64 } from './logo';
+import { PLANE_JS } from './plane';
 import { joinPage, privacyPage, supportPage, termsPage } from './pages';
 import { complete, parseObject, phrases, strings, text, type Message } from './llm';
 import { picturesFor } from './pictures';
@@ -120,7 +121,7 @@ const tooLarge = () => fail(413, 'That request is too large.');
 const recordingLimit = bodyLimit({ maxSize: 1.5 * KB * KB, onError: tooLarge });
 const jsonLimit = bodyLimit({ maxSize: 256 * KB, onError: tooLarge }); // room for a long conversation's history
 
-app.use('*', secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], styleSrc: ["'unsafe-inline'"], imgSrc: ["'self'"], frameAncestors: ["'none'"] } }));
+app.use('*', secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], styleSrc: ["'unsafe-inline'"], imgSrc: ["'self'"], scriptSrc: ["'self'"], frameAncestors: ["'none'"] } }));
 app.use('*', (c, next) => (c.req.path === '/v1/transcribe' ? recordingLimit : jsonLimit)(c, next));
 
 
@@ -141,6 +142,7 @@ app.get('/health', (c) =>
 );
 app.get('/', (c) => c.html(landingPage(c.env, new URL(c.req.url).origin), 200, { 'Cache-Control': 'public, max-age=300' }));
 const LOGO = Uint8Array.from(atob(LOGO_JPEG_BASE64), (ch) => ch.charCodeAt(0));
+app.get('/plane.js', (c) => c.body(PLANE_JS, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300' }));
 app.get('/icon.jpg', (c) => c.body(LOGO, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }));
 app.get('/privacy', (c) => c.html(privacyPage(c.env)));
 app.get('/terms', (c) => c.html(termsPage(c.env)));
