@@ -2,6 +2,7 @@
  * The landing page's plane: it follows a dashed route down the page as the visitor scrolls. The route
  * runs down the side margins and crosses over in the empty space between sections, so it stays off
  * the text. At each crossing the plane pauses and a phrase in another language appears above it.
+ * Behind it, letters from other alphabets trail off in the logo's blue, drop a little and fade.
  * Served as /plane.js. Without scripts, or with reduced motion, the page simply has no plane.
  */
 export const PLANE_JS = String.raw`(function () {
@@ -15,6 +16,8 @@ export const PLANE_JS = String.raw`(function () {
     ['L’addition, s’il vous plaît.', 'French · The check, please.'],
     ['Gute Reise!', 'German · Have a good trip!']
   ];
+  var LETTERS = 'ñ é ü ß ç ø å あ の 旅 語 한 글 Ж д ω λ ع س ह क ¿ ¡ ê ã'.split(' ');
+  var TRAIL_GAP = 16, TRAIL_MAX = 60; // pixels flown between letters; letters on the page at once
   var NS = 'http://www.w3.org/2000/svg';
   var DWELL = 70; // how far the page scrolls while the plane waits at a stop
 
@@ -35,19 +38,21 @@ export const PLANE_JS = String.raw`(function () {
   layer.appendChild(bubble);
   document.body.appendChild(layer);
 
-  var points = [], stops = [], inY = [], outY = [], shown = -1;
+  var points = [], stops = [], inY = [], outY = [], shown = -1, small = false, lastAt = null, letter = 0;
 
   function layout() {
     var width = document.documentElement.clientWidth;
     var height = document.documentElement.scrollHeight;
     var content = Math.min(width, 1080);
     var gutter = (width - content) / 2 + 24; // free space beside the text
-    var left = Math.max(13, gutter / 2), right = width - left, mid = width / 2;
+    var left = Math.max(15, gutter / 2), right = width - left, mid = width / 2;
     layer.style.height = height + 'px';
     svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     svg.setAttribute('width', width);
     svg.setAttribute('height', height);
-    plane.style.setProperty('--size', (width < 700 ? 22 : 34) + 'px');
+    var size = Math.min(54, Math.max(28, gutter - 12)); // as large as the margin beside the text allows
+    plane.style.setProperty('--size', size + 'px');
+    small = size < 40;
 
     stops = [];
     var side = right, d = 'M' + right + ' 64';
@@ -101,6 +106,25 @@ export const PLANE_JS = String.raw`(function () {
     var angle = Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180 / Math.PI;
     var flip = Math.abs(angle) > 90 ? ' scaleY(-1)' : '';
     plane.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px) translate(-50%,-50%) rotate(' + angle + 'deg)' + flip;
+
+    // The trail: a letter left behind every few pixels flown. Each drops a little and fades (see .glyph).
+    if (!lastAt) lastAt = { x: at.x, y: at.y };
+    var flown = Math.hypot(at.x - lastAt.x, at.y - lastAt.y);
+    if (flown > 600) lastAt = { x: at.x, y: at.y }; // a jump (a resize, a link to another part): no trail
+    else if (flown >= TRAIL_GAP && layer.getElementsByClassName('glyph').length < TRAIL_MAX) {
+      var g = document.createElement('span');
+      g.className = 'glyph';
+      g.textContent = LETTERS[letter++ % LETTERS.length];
+      g.style.left = lastAt.x + 'px';
+      g.style.top = lastAt.y + 'px';
+      g.style.fontSize = (small ? 13 : 18) + (letter % 3) * 3 + 'px';
+      g.style.setProperty('--dx', ((letter * 37) % 28 - 14) + 'px');
+      g.style.setProperty('--dy', (small ? 44 : 70) + (letter * 53) % 40 + 'px');
+      g.style.setProperty('--turn', ((letter * 71) % 50 - 25) + 'deg');
+      g.addEventListener('animationend', function () { g.remove(); });
+      layer.insertBefore(g, plane);
+      lastAt = { x: at.x, y: at.y };
+    }
 
     var stop = -1;
     for (var i = 0; i < stops.length; i++) if (Math.abs(target - stops[i]) <= DWELL || (i === stops.length - 1 && target > stops[i])) stop = i;

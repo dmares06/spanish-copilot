@@ -7,7 +7,7 @@
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const STYLE = `
-:root{--brand:#FF5A36;--brand-soft:#FFE7DF;--ink:#1f1b16;--muted:#6f665c;--bg:#fff8f0;--card:#fff;--line:#eadfd2;--good:#159A66;--good-soft:#DDF5EA}
+:root{--blue:#0078C8;--brand:#FF5A36;--brand-soft:#FFE7DF;--ink:#1f1b16;--muted:#6f665c;--bg:#fff8f0;--card:#fff;--line:#eadfd2;--good:#159A66;--good-soft:#DDF5EA}
 *{box-sizing:border-box}
 body{margin:0;position:relative;font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:inherit}
@@ -61,12 +61,14 @@ p{margin:0 0 14px}
 .route{fill:none;stroke:var(--brand);stroke-width:2;stroke-dasharray:2 9;stroke-linecap:round;opacity:.45}
 .plane{position:absolute;top:0;left:0;width:var(--size,34px);height:var(--size,34px);transition:transform .25s ease-out;will-change:transform}
 .plane svg{display:block;width:100%;height:100%;fill:var(--brand);stroke:#fff;stroke-width:1.4;stroke-linejoin:round;paint-order:stroke;filter:drop-shadow(0 3px 4px rgba(80,40,10,.3))}
-.say{position:absolute;transform:translate(-50%,calc(-100% - 20px)) scale(.9);opacity:0;transition:opacity .25s,transform .25s;background:var(--ink);color:#fff;padding:9px 16px 10px;border-radius:16px;text-align:center;white-space:nowrap;font-size:16px;line-height:1.25;box-shadow:0 8px 20px -8px rgba(80,40,10,.5)}
-.say.on{opacity:1;transform:translate(-50%,calc(-100% - 20px))}
+.glyph{position:absolute;font-weight:800;line-height:1;color:var(--blue);transform:translate(-50%,-50%);animation:drop 1.5s ease-in forwards;text-shadow:0 0 6px #fff}
+@keyframes drop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}15%{opacity:.9;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,70px))) rotate(var(--turn,0deg)) scale(.8)}}
+.say{position:absolute;transform:translate(-50%,calc(-100% - 30px)) scale(.9);opacity:0;transition:opacity .25s,transform .25s;background:var(--ink);color:#fff;padding:9px 16px 10px;border-radius:16px;text-align:center;white-space:nowrap;font-size:16px;line-height:1.25;box-shadow:0 8px 20px -8px rgba(80,40,10,.5)}
+.say.on{opacity:1;transform:translate(-50%,calc(-100% - 30px))}
 .say b{display:block}
 .say small{font-size:12px;opacity:.75}
 .say:after{content:"";position:absolute;left:50%;bottom:-6px;width:12px;height:12px;background:var(--ink);transform:translateX(-50%) rotate(45deg)}
-@media (max-width:860px){.say{font-size:14px;padding:7px 12px 8px}}
+@media (max-width:860px){.say{font-size:14px;padding:7px 12px 8px;transform:translate(-50%,calc(-100% - 18px)) scale(.9)}.say.on{transform:translate(-50%,calc(-100% - 18px))}}
 
 section{padding:72px 0}
 .band{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
