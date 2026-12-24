@@ -146,7 +146,7 @@ export default function Settings() {
         <Card style={styles.card}>
           <Label>Your data</Label>
           <Muted>
-            What you say and type is sent to AI services to run the conversation, and is not stored. Your progress and saved phrases are kept only on
+            What you say and type is sent to Groq (speech recognition and replies), and text to read aloud is sent to ElevenLabs (voices). We do not store your recordings or conversations. Your progress and saved phrases are kept only on
             this device. There is no account.
           </Muted>
           {analyticsAvailable && <>
