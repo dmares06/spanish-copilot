@@ -455,6 +455,9 @@ describe('landing page', () => {
     const html = await response.text();
     expect(html).toContain('Rehearse the conversations');
     expect(html).toContain('Coming soon to the App Store');
+    // Three full sample conversations, each in its own language, and the three steps as a pile of cards.
+    for (const line of ['¿Me deja su pasaporte?', 'Avete prenotato?', '片道ですか、往復ですか？']) expect(html).toContain(line);
+    expect(html.match(/class="pass"/g)).toHaveLength(3);
     expect(html.match(/<script/g)).toHaveLength(1); // only the plane, from our own origin
     expect(html).toContain('<script src="/plane.js" defer></script>');
     const plane = await call('/plane.js');

@@ -3,9 +3,78 @@
  * runs down the side margins and crosses over in the empty space between sections, so it stays off
  * the text. At each crossing the plane pauses and a phrase in another language appears above it.
  * Behind it trails a beam of light in the logo's blue.
- * Served as /plane.js. Without scripts, or with reduced motion, the page simply has no plane.
+ * The same file plays the three sample conversations in turn and runs the "how it works" pile of cards.
+ * Served as /plane.js. Without scripts, or with reduced motion, the page has no plane, the conversations
+ * are shown in full and the three steps are a plain list.
  */
-export const PLANE_JS = String.raw`(function () {
+export const PLANE_JS = String.raw`// How it works: the three steps sit in a pile. While the section is pinned, scrolling slides the top
+// one away and the next moves up. Runs first, because it changes the page's height.
+(function () {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var how = document.getElementById('how'), deck = document.getElementById('deck');
+  if (!how || !deck) return;
+  var cards = deck.children, n = cards.length;
+  how.classList.add('stacked');
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function place() {
+    var room = how.offsetHeight - innerHeight;
+    var through = room > 0 ? clamp(-how.getBoundingClientRect().top / room, 0, 1) : 0;
+    var p = clamp((through - 0.1) / 0.75, 0, 1) * (n - 1); // a pause on the first and last card
+    for (var i = 0; i < n; i++) {
+      var out = i === n - 1 ? 0 : clamp(p - i, 0, 1); // how far this card has slid away
+      var depth = clamp(i - p, 0, n); // how many cards are still on top of it
+      cards[i].style.zIndex = n - i;
+      cards[i].style.opacity = 1 - out;
+      cards[i].style.transform = 'translate(' + (-115 * out) + '%,' + (depth * 16 - out * 30) + 'px) rotate(' + (-7 * out) + 'deg) scale(' + (1 - depth * 0.045) + ')';
+    }
+  }
+  var queued = false;
+  addEventListener('scroll', function () {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; place(); });
+  }, { passive: true });
+  addEventListener('resize', place);
+  place();
+})();
+
+// The three sample scenes play one after another, a line at a time, then start over.
+(function () {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  var box = document.getElementById('scenes');
+  if (!box) return;
+  var scenes = box.querySelectorAll('.scene');
+  box.classList.add('playing');
+  var started = false;
+  function play(index) {
+    var scene = scenes[index], lines = scene.querySelectorAll('.line'), at = 0;
+    if (index === 0) for (var i = 0; i < scenes.length; i++) {
+      var all = scenes[i].querySelectorAll('.line');
+      for (var j = 0; j < all.length; j++) all[j].classList.remove('said');
+    }
+    scene.classList.add('live');
+    (function say() {
+      if (at < lines.length) {
+        lines[at++].classList.add('said');
+        setTimeout(say, 1250);
+      } else {
+        setTimeout(function () {
+          scene.classList.remove('live');
+          var last = index === scenes.length - 1;
+          setTimeout(function () { play(last ? 0 : index + 1); }, last ? 2400 : 300);
+        }, 1200);
+      }
+    })();
+  }
+  new IntersectionObserver(function (entries, observer) {
+    if (started || !entries[0].isIntersecting) return;
+    started = true;
+    observer.disconnect();
+    setTimeout(function () { play(0); }, 400);
+  }, { threshold: 0.2 }).observe(box);
+})();
+
+(function () {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   var legs = document.querySelectorAll('.leg');
   if (!legs.length || !document.createElementNS) return;
@@ -67,7 +136,7 @@ export const PLANE_JS = String.raw`(function () {
       var last = i === legs.length - 1;
       var pad = parseFloat(getComputedStyle(legs[i]).paddingTop) || 56;
       var h = Math.min(56, pad * 0.75);
-      var y = last ? top - 26 : top; // the last stop sits just above the footer
+      var y = last ? top - 26 : top + 12; // just inside the next section, so the phrase clears the one above; the last sits above the footer
       var other = side === right ? left : right;
       d += ' L' + side + ' ' + (y - h);
       d += ' C' + side + ' ' + y + ' ' + (side + mid) / 2 + ' ' + y + ' ' + mid + ' ' + y;
