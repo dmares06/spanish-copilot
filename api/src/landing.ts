@@ -101,7 +101,8 @@ section{padding:72px 0}
 .list li:before{position:absolute;left:0;font-weight:800}
 .no li:before{content:"✕";color:var(--muted)}
 .yes li:before{content:"✓";color:var(--good)}
-.last{text-align:center;padding:84px 0}
+/* The room below the button is for the plane's last phrase, which must not cover it. */
+.last{text-align:center;padding:84px 0 156px}
 .last p{color:var(--muted);max-width:32em;margin:0 auto 26px;font-size:19px}
 footer{border-top:1px solid var(--line);padding:26px 0 40px;font-size:15px;color:var(--muted);display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between}
 footer nav{display:flex;gap:20px}
