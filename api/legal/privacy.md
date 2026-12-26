@@ -8,7 +8,8 @@ Effective {{DATE}}
 
 - **Your voice, while you practice.** When you speak, the recording is sent to our server and on to a speech-recognition provider to be turned into text. We do not store recordings.
 - **Your conversation.** The text of the current conversation, and any situation you describe yourself, is sent to an AI model provider to produce the other person's reply, hints and coaching. We do not store conversations.
-- **The other person's lines.** The text of each reply is sent to a voice provider to be read aloud. We do not store the audio.
+- **The other person's lines.** The text of each reply is sent to a voice provider to be read aloud. We do not store the audio of these replies.
+- **Phrases, words and tips you play.** When you tap to hear a phrase, hint, word or coaching tip, its text is sent to the voice provider. This can include a phrase suggested from your conversation, or a word you typed. We keep the computer-generated audio on our server so it can be replayed without making it again. It is not your voice, and it is not linked to you or your install.
 - **Pictures.** To show a photo of something mentioned in a conversation, our server sends a search word such as "coffee" to a photo provider. Your app then loads the photo from that provider, which sees your device's network address, as any website does. Nothing else about you or your conversation is sent.
 - **A random identifier for your install.** It lets usage limits and purchases apply to you. It is not linked to your name, email address, advertising identifier or contacts.
 - **Usage counts.** How many conversations and voice replies your install has used in the current day and month, so limits work. Old counts are deleted automatically. We also keep the day your install was first seen, because the free plan allows more on that first day.
@@ -36,11 +37,11 @@ They process data only to provide these services, under their own terms and priv
 
 ## How long we keep things
 
-Recordings, conversations and audio are processed to answer a request and not stored by us. Our providers may keep limited records for a short time for security and abuse prevention, as their policies describe. Usage counts are deleted within about a month. Purchase records are kept while your plan is active and as long as the law requires.
+Recordings of your voice, conversations and the audio of the other person's replies are processed to answer a request and not stored by us. The computer-generated audio of phrases, words and tips is kept with no set end date, because it is reused for everyone. Our providers may keep limited records for a short time for security and abuse prevention, as their policies describe. Usage counts are deleted within about a month. Purchase records are kept while your plan is active and as long as the law requires.
 
 ## Your choices
 
-- **Delete your data.** In the app, open Settings and choose "Delete my data". This erases everything on your device and the purchase records tied to your install on our server, and gives your install a new random identifier. The remaining usage counts hold nothing but the old identifier and are deleted automatically. Purchases remain with your Apple account and can be restored.
+- **Delete your data.** In the app, open Settings and choose "Delete my data". This erases everything on your device and the purchase records tied to your install on our server, and gives your install a new random identifier. It does not remove the computer-generated audio of phrases, words and tips, because nothing connects that audio to you. The remaining usage counts hold nothing but the old identifier and are deleted automatically. Purchases remain with your Apple account and can be restored.
 - **Usage statistics.** Turn them off in Settings under "Your data". "Delete my data" also starts a new analytics identifier.
 - **Microphone.** You can turn off microphone access in your phone's settings and type instead.
 - **Your rights.** Depending on where you live, you may have the right to access, correct, delete or object to the processing of your personal data. Contact us and we will help. Because we don't know who you are, we may ask for the identifier shown in the app's settings.
