@@ -32,7 +32,7 @@
     "SUPPORT_EMAIL": "support@localspeak.app",
     "APP_STORE_URL": "",                // the app's App Store page (https://apps.apple.com/…); empty shows "Coming soon" on the landing page
     "GOVERNING_LAW": "the State of Kentucky, USA",                // e.g. "the State of California, USA"
-    "LEGAL_DATE": "December 16, 2026",   // when the privacy policy and terms last changed
+    "LEGAL_DATE": "December 26, 2026",   // when the privacy policy and terms last changed
 
     "LLM_MODEL": "openai/gpt-oss-120b",
     "GROQ_BASE_URL": "https://api.groq.com/openai/v1",

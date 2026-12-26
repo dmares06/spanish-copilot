@@ -155,7 +155,16 @@ export default function Onboarding() {
         </>}
         {step === 4 && <>
           <H1>Before you start</H1>
-          <Body>LocalSpeak sends your practice speech and conversation text to AI services for transcription, replies and audio. It does not send your itinerary file or pasted plans.</Body>
+          <Body>To run your conversations, LocalSpeak shares some of your data with two outside AI companies:</Body>
+          <Card style={styles.card}>
+            <H2>Groq</H2>
+            <Body>Gets recordings of your voice while you practice, and the text of your conversation, including situations you describe. It turns speech into text and writes the replies, hints and coaching.</Body>
+          </Card>
+          <Card style={styles.card}>
+            <H2>ElevenLabs</H2>
+            <Body>Gets the text to read aloud, such as the other person's lines. It turns that text into a voice.</Body>
+          </Card>
+          <Body>Your itinerary file and pasted plans are not sent. By tapping “Agree and start” you allow this sharing.</Body>
           <Muted>AI can make mistakes. Leave sensitive details out of practice conversations.</Muted>
           <Links items={[{title:'Terms of Use', onPress: openTerms}, {title:'Privacy Policy', onPress: openPrivacy}]} />
           <Button title="Agree and start" onPress={() => save(noDate)} />
